@@ -44,8 +44,8 @@ public class RevenueStatisticsServiceImpl implements RevenueStatisticsService {
     }
 
     private BigDecimal toInrTotal(Invoice inv) {
-        if (inv.getInrTotalAmount() != null) return inv.getInrTotalAmount();
-        return currencyConversionService.convertToInr(inv.getTotalAmount(), resolveInvoiceCurrency(inv), inv.getExchangeRateToInr());
+        BigDecimal total = inv.getTotalAmount() != null ? inv.getTotalAmount() : BigDecimal.ZERO;
+        return total.setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal toInrPaid(Invoice inv) {
@@ -53,22 +53,15 @@ public class RevenueStatisticsServiceImpl implements RevenueStatisticsService {
         BigDecimal paid = inv.getStatus() == InvoiceStatus.PAID
                 ? ((inv.getPaidAmount() != null && inv.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) ? inv.getPaidAmount() : total)
                 : (inv.getPaidAmount() != null ? inv.getPaidAmount() : BigDecimal.ZERO);
-        if (inv.getInrPaidAmount() != null && inv.getStatus() != InvoiceStatus.PAID) {
-            return inv.getInrPaidAmount();
-        }
-        if (inv.getStatus() == InvoiceStatus.PAID && inv.getInrTotalAmount() != null) {
-            return inv.getInrTotalAmount();
-        }
-        return currencyConversionService.convertToInr(paid, resolveInvoiceCurrency(inv), inv.getExchangeRateToInr());
+        return paid.setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal toInrPending(Invoice inv) {
-        if (inv.getStatus() == InvoiceStatus.PAID) return BigDecimal.ZERO;
-        if (inv.getInrPendingAmount() != null) return inv.getInrPendingAmount();
+        if (inv.getStatus() == InvoiceStatus.PAID) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = inv.getTotalAmount() != null ? inv.getTotalAmount() : BigDecimal.ZERO;
         BigDecimal paid = inv.getPaidAmount() != null ? inv.getPaidAmount() : BigDecimal.ZERO;
         BigDecimal pending = inv.getPendingAmount() != null ? inv.getPendingAmount() : total.subtract(paid).max(BigDecimal.ZERO);
-        return currencyConversionService.convertToInr(pending, resolveInvoiceCurrency(inv), inv.getExchangeRateToInr());
+        return pending.setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override

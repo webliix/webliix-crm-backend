@@ -58,6 +58,12 @@ public class SecurityConfig {
                 .anyRequest().permitAll()
             )
             .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json");
+                    response.setCharacterEncoding("UTF-8");
+                    response.getWriter().write("{\"success\":false,\"code\":\"UNAUTHORIZED\",\"message\":\"Authentication required or session expired.\"}");
+                })
                 .accessDeniedHandler(customAccessDeniedHandler)
             )
             .sessionManagement(session ->

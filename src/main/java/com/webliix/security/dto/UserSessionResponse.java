@@ -19,6 +19,7 @@ public class UserSessionResponse {
     private String browser;
     private String os;
     private String ipAddress;
+    private String location;
     private LocalDateTime loginAt;
     private LocalDateTime lastActiveAt;
     private LocalDateTime expiresAt;

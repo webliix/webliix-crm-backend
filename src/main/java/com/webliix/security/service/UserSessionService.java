@@ -36,6 +36,7 @@ public class UserSessionService {
         String ua = request != null ? request.getHeader("User-Agent") : null;
         ParsedUserAgent parsed = parseUserAgent(ua);
         String ip = resolveIpAddress(request);
+        String location = resolveLocation(request, ip);
         String resolvedPortal = (portal != null && !portal.isBlank()) ? portal.trim().toUpperCase() : resolvePortalFromHeader(request);
 
         LocalDateTime now = LocalDateTime.now();
@@ -50,6 +51,7 @@ public class UserSessionService {
                 .browser(parsed.browser())
                 .os(parsed.os())
                 .ipAddress(ip)
+                .location(location)
                 .userAgent(ua != null && ua.length() > 500 ? ua.substring(0, 500) : ua)
                 .loginAt(now)
                 .lastActiveAt(now)
@@ -63,12 +65,12 @@ public class UserSessionService {
     @Transactional(readOnly = true)
     public boolean isSessionActive(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
-            return true; // Legacy tokens without sid remain valid until tokenVersion changes
+            return true; // Legacy tokens without sid claim remain valid until tokenVersion changes
         }
         return sessionRepository.findBySessionId(sessionId)
                 .map(s -> !Boolean.TRUE.equals(s.getRevoked())
                         && (s.getExpiresAt() == null || s.getExpiresAt().isAfter(LocalDateTime.now())))
-                .orElse(true);
+                .orElse(false);
     }
 
     @Transactional
@@ -82,8 +84,12 @@ public class UserSessionService {
                             || Duration.between(session.getLastActiveAt(), now).getSeconds() >= 60) {
                         session.setLastActiveAt(now);
                         String ip = resolveIpAddress(request);
-                        if (ip != null && !ip.isBlank()) {
+                        if (ip != null && !ip.isBlank() && !"Unknown".equalsIgnoreCase(ip)) {
                             session.setIpAddress(ip);
+                            String loc = resolveLocation(request, ip);
+                            if (loc != null && !loc.isBlank()) {
+                                session.setLocation(loc);
+                            }
                         }
                         sessionRepository.save(session);
                     }
@@ -106,6 +112,9 @@ public class UserSessionService {
                         .browser(s.getBrowser())
                         .os(s.getOs())
                         .ipAddress(s.getIpAddress())
+                        .location(s.getLocation() != null && !s.getLocation().isBlank()
+                                ? s.getLocation()
+                                : formatFallbackLocation(s.getIpAddress()))
                         .loginAt(s.getLoginAt())
                         .lastActiveAt(s.getLastActiveAt())
                         .expiresAt(s.getExpiresAt())
@@ -193,16 +202,73 @@ public class UserSessionService {
 
     private String resolveIpAddress(HttpServletRequest request) {
         if (request == null) return "Unknown";
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
+        String[] headerNames = {"CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP"};
+        for (String h : headerNames) {
+            String candidate = request.getHeader(h);
+            if (candidate != null && !candidate.isBlank() && !"unknown".equalsIgnoreCase(candidate)) {
+                if (candidate.contains(",")) {
+                    candidate = candidate.split(",")[0].trim();
+                }
+                if (!candidate.isBlank()) {
+                    return candidate;
+                }
+            }
         }
-        if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        } else if (ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
+        String remote = request.getRemoteAddr();
+        return (remote != null && !remote.isBlank()) ? remote : "Unknown";
+    }
+
+    private String resolveLocation(HttpServletRequest request, String ip) {
+        if (request != null) {
+            String city = firstNonBlank(
+                    request.getHeader("CF-IPCity"),
+                    request.getHeader("X-Vercel-IP-City"),
+                    request.getHeader("X-Geo-City")
+            );
+            String region = firstNonBlank(
+                    request.getHeader("CF-Region"),
+                    request.getHeader("X-Vercel-IP-Country-Region")
+            );
+            String country = firstNonBlank(
+                    request.getHeader("CF-IPCountry"),
+                    request.getHeader("X-Vercel-IP-Country"),
+                    request.getHeader("X-Geo-Country")
+            );
+            StringBuilder sb = new StringBuilder();
+            if (city != null) sb.append(city);
+            if (region != null && !region.equalsIgnoreCase(city)) {
+                if (!sb.isEmpty()) sb.append(", ");
+                sb.append(region);
+            }
+            if (country != null && !"XX".equalsIgnoreCase(country)) {
+                if (!sb.isEmpty()) sb.append(", ");
+                sb.append(country);
+            }
+            if (!sb.isEmpty()) {
+                return sb.toString();
+            }
         }
-        return (ip != null && !ip.isBlank()) ? ip : "Unknown";
+        return formatFallbackLocation(ip);
+    }
+
+    private String formatFallbackLocation(String ip) {
+        if (ip == null || ip.isBlank() || "Unknown".equalsIgnoreCase(ip)) {
+            return "Unknown Location";
+        }
+        if ("127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)
+                || ip.startsWith("192.168.") || ip.startsWith("10.")) {
+            return "Local Network";
+        }
+        return "Network (" + ip + ")";
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank() && !"unknown".equalsIgnoreCase(v)) {
+                return v.trim();
+            }
+        }
+        return null;
     }
 
     public record ParsedUserAgent(String device, String browser, String os) {}

@@ -43,6 +43,9 @@ public class UserSession {
     @Column(name = "ip_address", length = 80)
     private String ipAddress;
 
+    @Column(name = "location", length = 160)
+    private String location;
+
     @Column(name = "user_agent", length = 512)
     private String userAgent;
 

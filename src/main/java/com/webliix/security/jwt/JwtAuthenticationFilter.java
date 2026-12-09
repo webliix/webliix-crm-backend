@@ -46,6 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             username = jwtService.extractUsername(token);
         } catch (Exception ex) {
+            SecurityContextHolder.clearContext();
             auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "TOKEN_INVALID", request);
             filterChain.doFilter(request, response);
             return;
@@ -67,6 +68,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     userSessionService.touchSession(sessionId, request);
                 }
             } else {
+                SecurityContextHolder.clearContext();
                 auditService.recordForAccount(null, username, AuditAction.LOGIN, AuditModule.AUTH, "SESSION", sessionId, null, null, "TOKEN_INVALID", request);
             }
         }

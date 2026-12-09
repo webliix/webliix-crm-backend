@@ -282,7 +282,7 @@ public class PlatformFixesVerificationTest {
     }
 
     @Test
-    @DisplayName("USD invoices keep USD face value while CRM INR statistics convert to INR cleanly")
+    @DisplayName("Recorded invoice amounts remain invariant in INR billing & revenue stats with no conversion")
     public void testMultiCurrencyInvoiceAndConsolidatedInrReporting() {
         CreateCustomerRequest custReq = new CreateCustomerRequest();
         custReq.setCompanyName("Pacific Commerce Inc");
@@ -306,19 +306,17 @@ public class PlatformFixesVerificationTest {
         var created = invoiceService.createInvoice(invReq);
         assertEquals("USD", created.getCurrency());
         assertEquals(0, new java.math.BigDecimal("100.00").compareTo(created.getTotalAmount()));
-        assertNotNull(created.getExchangeRateToInr());
-        assertTrue(created.getExchangeRateToInr().compareTo(new java.math.BigDecimal("10")) > 0);
-        assertTrue(created.getInrTotalAmount().compareTo(new java.math.BigDecimal("1000")) > 0);
+        assertEquals(0, new java.math.BigDecimal("1.000000").compareTo(created.getExchangeRateToInr()));
+        assertEquals(0, new java.math.BigDecimal("100.00").compareTo(created.getInrTotalAmount()));
 
         var rev = revenueStatisticsService.getRevenueStatistics();
-        assertTrue(rev.getTotalRevenue().compareTo(new java.math.BigDecimal("1000")) > 0);
+        assertEquals(0, new java.math.BigDecimal("100.00").compareTo(rev.getTotalRevenue()));
 
-        // Partial currency/rate update must preserve line items & totals
-        var updatedCur = invoiceService.updateInvoiceCurrency(created.getId(), "EUR", new java.math.BigDecimal("95.00"));
+        // Updating currency preserves recorded amount 100.00 cleanly without FX conversion
+        var updatedCur = invoiceService.updateInvoiceCurrency(created.getId(), "EUR", null);
         assertEquals("EUR", updatedCur.getCurrency());
         assertEquals(0, new java.math.BigDecimal("100.00").compareTo(updatedCur.getTotalAmount()));
-        assertEquals(0, new java.math.BigDecimal("95.000000").compareTo(updatedCur.getExchangeRateToInr()));
-        assertEquals(0, new java.math.BigDecimal("9500.00").compareTo(updatedCur.getInrTotalAmount()));
+        assertEquals(0, new java.math.BigDecimal("100.00").compareTo(updatedCur.getInrTotalAmount()));
         assertNotNull(updatedCur.getItems());
         assertEquals(1, updatedCur.getItems().size());
     }

@@ -439,17 +439,11 @@ public class InvoiceServiceImpl implements InvoiceService {
                     ? BigDecimal.ZERO
                     : (inv.getPendingAmount() != null ? inv.getPendingAmount() : invTotal.subtract(invPaid).max(BigDecimal.ZERO));
 
-            String code = resolveEffectiveCurrency(inv, null);
-            BigDecimal rate = inv.getExchangeRateToInr();
-            totalAmountInr = totalAmountInr.add(inv.getInrTotalAmount() != null
-                    ? inv.getInrTotalAmount()
-                    : currencyConversionService.convertToInr(invTotal, code, rate));
-            paidAmountInr = paidAmountInr.add(inv.getInrPaidAmount() != null && inv.getStatus() != com.webliix.finance.enums.InvoiceStatus.PAID
-                    ? inv.getInrPaidAmount()
-                    : currencyConversionService.convertToInr(invPaid, code, rate));
+            totalAmountInr = totalAmountInr.add(invTotal);
+            paidAmountInr = paidAmountInr.add(invPaid);
             pendingAmountInr = pendingAmountInr.add(inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID
                     ? BigDecimal.ZERO
-                    : (inv.getInrPendingAmount() != null ? inv.getInrPendingAmount() : currencyConversionService.convertToInr(invPending, code, rate)));
+                    : invPending);
         }
 
         InvoiceDashboardResponse response = new InvoiceDashboardResponse();
@@ -585,28 +579,16 @@ public class InvoiceServiceImpl implements InvoiceService {
         String code = resolveEffectiveCurrency(invoice, requestedCurrency);
         invoice.setCurrency(code);
 
-        if ("INR".equals(code)) {
-            invoice.setExchangeRateToInr(BigDecimal.ONE.setScale(6, java.math.RoundingMode.HALF_UP));
-            invoice.setExchangeRateDate(java.time.LocalDate.now());
-            invoice.setExchangeRateSource("Base Currency (INR)");
-        } else if (customRate != null && customRate.compareTo(BigDecimal.ZERO) > 0) {
-            invoice.setExchangeRateToInr(customRate.setScale(6, java.math.RoundingMode.HALF_UP));
-            invoice.setExchangeRateDate(java.time.LocalDate.now());
-            invoice.setExchangeRateSource("Custom Transaction Rate");
-        } else if (invoice.getExchangeRateToInr() == null || invoice.getExchangeRateToInr().compareTo(BigDecimal.ZERO) <= 0) {
-            var rateRes = currencyConversionService.resolveRateToInr(code);
-            invoice.setExchangeRateToInr(rateRes.rateToInr());
-            invoice.setExchangeRateDate(rateRes.rateDate());
-            invoice.setExchangeRateSource(rateRes.source());
-        }
-
-        BigDecimal rate = invoice.getExchangeRateToInr();
+        // Preserve recorded monetary amounts cleanly without FX conversion multipliers
         BigDecimal total = invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO;
         BigDecimal paid = invoice.getPaidAmount() != null ? invoice.getPaidAmount() : BigDecimal.ZERO;
         BigDecimal pending = invoice.getPendingAmount() != null ? invoice.getPendingAmount() : total.subtract(paid).max(BigDecimal.ZERO);
 
-        invoice.setInrTotalAmount(currencyConversionService.convertToInr(total, code, rate));
-        invoice.setInrPaidAmount(currencyConversionService.convertToInr(paid, code, rate));
-        invoice.setInrPendingAmount(currencyConversionService.convertToInr(pending, code, rate));
+        invoice.setExchangeRateToInr(BigDecimal.ONE.setScale(6, java.math.RoundingMode.HALF_UP));
+        invoice.setExchangeRateDate(java.time.LocalDate.now());
+        invoice.setExchangeRateSource("INR Direct (No Conversion)");
+        invoice.setInrTotalAmount(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        invoice.setInrPaidAmount(paid.setScale(2, java.math.RoundingMode.HALF_UP));
+        invoice.setInrPendingAmount(pending.setScale(2, java.math.RoundingMode.HALF_UP));
     }
 }

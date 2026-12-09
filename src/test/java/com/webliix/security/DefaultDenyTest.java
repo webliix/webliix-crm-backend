@@ -18,6 +18,7 @@ public class DefaultDenyTest {
     // Allowlist of controllers that are intentionally open/public without RBAC requirements
     private static final Set<String> PUBLIC_CONTROLLER_SIMPLE_NAMES = Set.of(
             "PublicBlogController",
+            "PublicHeroController",
             "PublicLeadController",
             "PublicNewsletterController",
             "PublicReviewController",
