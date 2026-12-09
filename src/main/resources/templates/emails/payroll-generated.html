@@ -22,25 +22,25 @@
                             <div style="display: inline-block; background-color: #f5f3ff; color: #7c3aed; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; text-transform: uppercase; margin-bottom: 12px;">HR & Payroll</div>
                             <h2 style="margin: 0 0 12px 0; color: #0f172a; font-size: 20px; font-weight: 700;">Monthly Salary Slip Generated</h2>
                             <p style="margin: 0 0 20px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Hello <strong>{{EMPLOYEE_NAME}}</strong>,</p>
-                            <p style="margin: 0 0 24px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Your salary slip for <strong>[PERIOD]{{MONTH}} {{YEAR}}</strong> has been processed and is ready for your records. Breakdown below:</p>
+                            <p style="margin: 0 0 24px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Your salary slip for <strong>{{MONTH}} {{YEAR}}</strong> has been processed and is ready for your records. Breakdown below:</p>
 
                             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px;">
                                 <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b; width: 140px;"><strong>Gross Amount:</strong></td>
-                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">[GROSS_AMOUNT]</td>
+                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">{{GROSS_AMOUNT}}</td>
                                     </tr>
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b;"><strong>Deductions:</strong></td>
-                                        <td style="padding: 8px 0; color: #ef4444; font-weight: 600;">[DEDUCTIONS]</td>
+                                        <td style="padding: 8px 0; color: #ef4444; font-weight: 600;">{{DEDUCTIONS}}</td>
                                     </tr>
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b;"><strong>Net Salary:</strong></td>
-                                        <td style="padding: 8px 0; color: #7c3aed; font-weight: 700; font-size: 16px;">[NET_AMOUNT]{{NET_SALARY}}</td>
+                                        <td style="padding: 8px 0; color: #7c3aed; font-weight: 700; font-size: 16px;">{{NET_SALARY}}</td>
                                     </tr>
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b;"><strong>Status:</strong></td>
-                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">[STATUS]</td>
+                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">{{STATUS}}</td>
                                     </tr>
                                 </table>
                             </div>

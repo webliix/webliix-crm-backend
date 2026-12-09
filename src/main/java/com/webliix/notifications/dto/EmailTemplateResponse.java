@@ -14,11 +14,15 @@ import java.time.LocalDateTime;
 public class EmailTemplateResponse {
     private Long id;
     private String templateKey;
+    private String category;
     private String subject;
     private String htmlContent;
     private String headerHtml;
     private String footerHtml;
+    private String effectiveHeaderHtml;
+    private String effectiveFooterHtml;
     private String senderEmail;
+    private String senderName;
     private String plainTextContent;
     private Boolean isActive;
     private String description;

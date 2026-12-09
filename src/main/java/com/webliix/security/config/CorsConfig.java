@@ -17,6 +17,8 @@ public class CorsConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOriginPatterns(List.of(
+                "https://veytable.webliix.com",
+                "http://veytable.webliix.com",
                 "https://login.webliix.com",
                 "http://login.webliix.com",
                 "https://login.webliix.in",

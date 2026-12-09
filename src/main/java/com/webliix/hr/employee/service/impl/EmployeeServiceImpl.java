@@ -344,53 +344,26 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     private void sendEmployeeWelcomeEmail(Employee employee, String rawPassword) {
         try {
-            String subject = "Welcome to Webliix – Your Employee Account Credentials";
-            String template = loadEmailTemplate("employee-welcome");
-            String fullName = (employee.getFirstName() != null ? employee.getFirstName() : "") + " "
-                    + (employee.getLastName() != null ? employee.getLastName() : "").trim();
+            String fullName = ((employee.getFirstName() != null ? employee.getFirstName() : "") + " "
+                    + (employee.getLastName() != null ? employee.getLastName() : "")).trim();
             if (fullName.isBlank()) {
                 fullName = "Team Member";
             }
 
-            String htmlBody;
-            if (template != null) {
-                htmlBody = template
-                        .replace("{{NAME}}", fullName)
-                        .replace("{{EMPLOYEE_CODE}}", employee.getEmployeeCode() != null ? employee.getEmployeeCode() : "N/A")
-                        .replace("{{EMAIL}}", employee.getEmail())
-                        .replace("{{PASSWORD}}", rawPassword);
-            } else {
-                htmlBody = "<html><body>"
-                        + "<h2>Welcome to Webliix!</h2>"
-                        + "<p>Dear " + fullName + ",</p>"
-                        + "<p>Your employee account has been created. Here are your credentials:</p>"
-                        + "<ul>"
-                        + "<li><strong>Employee Code:</strong> " + employee.getEmployeeCode() + "</li>"
-                        + "<li><strong>Portal:</strong> <a href='https://employee.webliix.com'>https://employee.webliix.com</a></li>"
-                        + "<li><strong>Email:</strong> " + employee.getEmail() + "</li>"
-                        + "<li><strong>Password:</strong> " + rawPassword + "</li>"
-                        + "</ul>"
-                        + "<p>Please log in and update your password.</p>"
-                        + "<p>Regards,<br>Webliix HR & Operations</p>"
-                        + "</body></html>";
-            }
+            java.util.Map<String, String> vars = new java.util.HashMap<>();
+            vars.put("NAME", fullName);
+            vars.put("EMPLOYEE_NAME", fullName);
+            vars.put("EMPLOYEE_CODE", employee.getEmployeeCode() != null ? employee.getEmployeeCode() : "N/A");
+            vars.put("EMAIL", employee.getEmail());
+            vars.put("PASSWORD", rawPassword);
+            vars.put("DESIGNATION", employee.getDesignation() != null ? employee.getDesignation().getDesignationName() : "Team Member");
+            vars.put("DEPARTMENT", employee.getDepartment() != null ? employee.getDepartment().getDepartmentName() : "Operations");
+            vars.put("LOGIN_URL", "https://employee.webliix.com");
 
-            emailService.sendAutomatedHtmlEmail(employee.getEmail(), subject, htmlBody);
+            emailService.sendTemplatedEmail("employee-welcome", employee.getEmail(), vars);
             log.info("Dispatched automated employee welcome email to {}", employee.getEmail());
         } catch (Exception ex) {
             log.warn("Could not dispatch automated employee welcome email to {}: {}", employee.getEmail(), ex.getMessage());
         }
-    }
-
-    private String loadEmailTemplate(String templateName) {
-        try {
-            java.io.InputStream is = getClass().getResourceAsStream("/templates/emails/" + templateName + ".html");
-            if (is != null) {
-                return new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            }
-        } catch (Exception e) {
-            log.error("Failed to load email template: {}", templateName, e);
-        }
-        return null;
     }
 }

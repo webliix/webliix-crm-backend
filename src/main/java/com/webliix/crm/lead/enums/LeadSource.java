@@ -4,6 +4,8 @@ public enum LeadSource {
 
     WEBSITE,
 
+    VEYTABLE,
+
     WHATSAPP,
 
     FACEBOOK,

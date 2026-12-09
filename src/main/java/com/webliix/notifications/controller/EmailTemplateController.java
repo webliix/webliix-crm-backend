@@ -19,7 +19,7 @@ public class EmailTemplateController {
     private final EmailTemplateService emailTemplateService;
 
     // =========================================================================
-    // GLOBAL EMAIL BRAND LAYOUT (HEADER & FOOTER)
+    // GLOBAL & PER-CATEGORY EMAIL BRAND LAYOUTS (HEADER & FOOTER)
     // =========================================================================
 
     @GetMapping("/global-layout")
@@ -44,18 +44,59 @@ public class EmailTemplateController {
                 .build());
     }
 
+    @GetMapping("/layouts")
+    @RequirePermission("EMAIL_TEMPLATES_MANAGE")
+    public ResponseEntity<ApiResponse<EmailLayoutsResponse>> getAllLayouts() {
+        return ResponseEntity.ok(ApiResponse.<EmailLayoutsResponse>builder()
+                .success(true)
+                .message("Global and category email layouts retrieved")
+                .data(emailTemplateService.getAllLayouts())
+                .build());
+    }
+
+    @PutMapping("/layouts/{category}")
+    @RequirePermission("EMAIL_TEMPLATES_MANAGE")
+    public ResponseEntity<ApiResponse<GlobalEmailLayoutDto>> updateCategoryLayout(
+            @PathVariable("category") String category,
+            @RequestBody GlobalEmailLayoutDto dto) {
+        GlobalEmailLayoutDto updated = emailTemplateService.updateCategoryLayout(category, dto);
+        return ResponseEntity.ok(ApiResponse.<GlobalEmailLayoutDto>builder()
+                .success(true)
+                .message("Category email header and footer updated successfully")
+                .data(updated)
+                .build());
+    }
+
     // =========================================================================
     // MASTER EMAIL TEMPLATES CRUD
     // =========================================================================
 
     @GetMapping
-    @RequirePermission("EMAIL_TEMPLATES_MANAGE")
+    @RequirePermission(anyOf = {
+            "EMAIL_TEMPLATES_MANAGE",
+            "SETTINGS_VIEW",
+            "LEADS_VIEW",
+            "CUSTOMERS_VIEW",
+            "NEWSLETTER_MANAGE"
+    })
     public ResponseEntity<ApiResponse<List<EmailTemplateResponse>>> getAllTemplates() {
         List<EmailTemplateResponse> list = emailTemplateService.getAllTemplates();
         return ResponseEntity.ok(ApiResponse.<List<EmailTemplateResponse>>builder()
                 .success(true)
                 .message("Email templates fetched successfully")
                 .data(list)
+                .build());
+    }
+
+    @PostMapping
+    @RequirePermission("EMAIL_TEMPLATES_MANAGE")
+    public ResponseEntity<ApiResponse<EmailTemplateResponse>> createTemplate(
+            @Valid @RequestBody CreateEmailTemplateRequest request) {
+        EmailTemplateResponse response = emailTemplateService.createTemplate(request);
+        return ResponseEntity.ok(ApiResponse.<EmailTemplateResponse>builder()
+                .success(true)
+                .message("Email template created successfully")
+                .data(response)
                 .build());
     }
 

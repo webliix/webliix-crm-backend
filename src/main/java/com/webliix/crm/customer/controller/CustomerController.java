@@ -210,16 +210,21 @@ public class CustomerController {
                 ? customer.getContactPerson()
                 : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Client");
 
+        String templateKey = request.getTemplateKey() != null && !request.getTemplateKey().isBlank()
+                ? request.getTemplateKey().trim()
+                : "client-direct-message";
+
         java.util.Map<String, String> vars = new java.util.HashMap<>();
         vars.put("CLIENT_NAME", customerName);
+        vars.put("NAME", customerName);
         vars.put("COMPANY_NAME", customer.getCompanyName() != null ? customer.getCompanyName() : customerName);
+        vars.put("TITLE", request.getSubject());
         vars.put("SUBJECT", request.getSubject());
         vars.put("MESSAGE", request.getMessage());
-        vars.put("CTA_TEXT", "Access Client Portal");
-        vars.put("CTA_URL", "https://login.webliix.com");
+        vars.put("CTA_TEXT", request.getCtaText() != null && !request.getCtaText().isBlank() ? request.getCtaText() : "Access Client Portal");
+        vars.put("CTA_URL", request.getCtaUrl() != null && !request.getCtaUrl().isBlank() ? request.getCtaUrl() : "https://login.webliix.com");
 
-        String html = emailTemplateService.renderTemplateWithLayout("client-direct-message", vars);
-        emailService.sendCustomHtmlEmail(recipient, request.getSubject(), html);
+        emailService.sendTemplatedEmail(templateKey, recipient, request.getSubject(), vars);
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .success(true)

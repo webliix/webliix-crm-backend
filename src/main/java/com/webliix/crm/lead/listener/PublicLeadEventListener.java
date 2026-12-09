@@ -25,31 +25,27 @@ public class PublicLeadEventListener {
     public void handlePublicLeadSubmitted(PublicLeadSubmittedEvent event) {
         log.info("Processing PublicLeadSubmittedEvent for lead ID: {}, Email: {}", event.getLeadId(), event.getEmail());
 
-        // 1. Dispatch Automated Welcome Inquiry Confirmation Email (via noreply@webliix.com)
-        try {
-            String emailSubject = "Thank you for contacting Webliix – Project Inquiry Received";
-            String name = event.getContactPerson() != null && !event.getContactPerson().isBlank() ? event.getContactPerson() : "Valued Customer";
-            String service = event.getServiceRequested() != null && !event.getServiceRequested().isBlank() ? event.getServiceRequested() : "General Consultation";
-            String company = event.getCompanyName() != null && !event.getCompanyName().isBlank() ? event.getCompanyName() : "Individual / Startup";
-            String requirements = event.getRequirements() != null && !event.getRequirements().isBlank() ? event.getRequirements() : "N/A";
+        // 1. Dispatch Automated Inquiry Confirmation Email (skip if Veytable already dispatched its dedicated template)
+        boolean isVeytableLead = event.getSource() != null && event.getSource().toLowerCase().contains("veytable");
+        if (!isVeytableLead) {
+            try {
+                String name = event.getContactPerson() != null && !event.getContactPerson().isBlank() ? event.getContactPerson() : "Valued Customer";
+                String service = event.getServiceRequested() != null && !event.getServiceRequested().isBlank() ? event.getServiceRequested() : "General Consultation";
+                String company = event.getCompanyName() != null && !event.getCompanyName().isBlank() ? event.getCompanyName() : "Individual / Startup";
+                String requirements = event.getRequirements() != null && !event.getRequirements().isBlank() ? event.getRequirements() : "N/A";
 
-            java.io.InputStream is = getClass().getResourceAsStream("/templates/emails/lead-inquiry-acknowledgment.html");
-            String htmlBody;
-            if (is != null) {
-                String template = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                htmlBody = template
-                        .replace("{{NAME}}", name)
-                        .replace("{{SERVICE}}", service)
-                        .replace("{{COMPANY}}", company)
-                        .replace("{{REQUIREMENTS}}", requirements);
-            } else {
-                htmlBody = "<p>Hello " + name + ", thank you for contacting Webliix regarding " + service + ". Our team will contact you shortly.</p>";
+                java.util.Map<String, String> vars = new java.util.HashMap<>();
+                vars.put("NAME", name);
+                vars.put("SERVICE", service);
+                vars.put("COMPANY", company);
+                vars.put("REQUIREMENTS", requirements);
+                vars.put("INQUIRY_DATE", java.time.LocalDate.now().toString());
+
+                emailService.sendTemplatedEmail("lead-inquiry-acknowledgment", event.getEmail(), vars);
+                log.info("Automated lead inquiry acknowledgment email queued for {}", event.getEmail());
+            } catch (Exception ex) {
+                log.error("Failed to send automated lead welcome email to {}: {}", event.getEmail(), ex.getMessage());
             }
-
-            emailService.sendAutomatedHtmlEmail(event.getEmail(), emailSubject, htmlBody);
-            log.info("Automated welcome email sent to {}", event.getEmail());
-        } catch (Exception ex) {
-            log.error("Failed to send automated lead welcome email to {}: {}", event.getEmail(), ex.getMessage());
         }
 
         // 2. Dispatch Internal CRM Notification for Sales / Admin Team

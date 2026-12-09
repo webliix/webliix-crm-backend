@@ -86,12 +86,13 @@ public class NotificationEventListener {
         notificationService.createNotification(request);
 
         if (event.getCustomerEmail() != null && !event.getCustomerEmail().isEmpty()) {
-            emailService.sendNotificationEmail(
-                    event.getCustomerEmail(),
-                    "Webliix Project Initiated: " + event.getProjectName(),
-                    "Hello, your project '" + event.getProjectName() + "' has been initiated at Webliix. " +
-                    "Standard phases and milestones have been configured. You can monitor the live development progress in the Webliix Client Portal."
-            );
+            java.util.Map<String, String> vars = new java.util.HashMap<>();
+            vars.put("CLIENT_NAME", "Valued Client");
+            vars.put("PROJECT_NAME", event.getProjectName() != null ? event.getProjectName() : "Your Project");
+            vars.put("TITLE", "Project Initiated: " + (event.getProjectName() != null ? event.getProjectName() : ""));
+            vars.put("MESSAGE", "Standard phases and milestones have been configured. Track live progress in the Webliix Client Portal.");
+            vars.put("PORTAL_URL", "https://login.webliix.com");
+            emailService.sendTemplatedEmail("project-created", event.getCustomerEmail(), vars);
         }
     }
 
@@ -109,14 +110,15 @@ public class NotificationEventListener {
         notificationService.createNotification(request);
 
         if (event.getCustomerEmail() != null && !event.getCustomerEmail().isEmpty()) {
-            String subject = "Project Update [" + event.getProjectName() + "] - " + (event.getStatus() != null ? event.getStatus() : "Progress " + event.getProgressPercentage() + "%");
-            String emailBody = "<p>Hello,</p>" +
-                    "<p>An update has been posted regarding your project <strong>" + event.getProjectName() + "</strong>:</p>" +
-                    "<blockquote>" + (event.getMessage() != null ? event.getMessage() : "Project milestone/status has been updated.") + "</blockquote>" +
-                    (event.getProgressPercentage() != null ? "<p><strong>Current Overall Progress:</strong> " + event.getProgressPercentage() + "%</p>" : "") +
-                    (event.getStatus() != null ? "<p><strong>Current Status:</strong> " + event.getStatus() + "</p>" : "") +
-                    "<p>Log in to your Webliix Client Portal to view full milestone breakdown, architecture specifications, and submit instructions.</p>";
-            emailService.sendAutomatedHtmlEmail(event.getCustomerEmail(), subject, emailBody);
+            java.util.Map<String, String> vars = new java.util.HashMap<>();
+            vars.put("CLIENT_NAME", "Valued Client");
+            vars.put("PROJECT_NAME", event.getProjectName() != null ? event.getProjectName() : "Project");
+            vars.put("TITLE", event.getTitle() != null ? event.getTitle() : event.getProjectName());
+            vars.put("MESSAGE", event.getMessage() != null ? event.getMessage() : "Project milestone/status has been updated.");
+            vars.put("PROGRESS", event.getProgressPercentage() != null ? event.getProgressPercentage() + "%" : "Updated");
+            vars.put("STATUS", event.getStatus() != null ? event.getStatus() : (event.getProgressPercentage() != null ? "Progress " + event.getProgressPercentage() + "%" : "Updated"));
+            vars.put("PORTAL_URL", "https://login.webliix.com");
+            emailService.sendTemplatedEmail("project-status-updated", event.getCustomerEmail(), vars);
         }
     }
 }

@@ -117,38 +117,20 @@ public class CustomerServiceImpl implements CustomerService {
                 }
             }
 
-            String subject = "Welcome to Webliix Client Portal – Account Credentials (" + (saved.getCustomerCode() != null ? saved.getCustomerCode() : "ACC") + ")";
             String customerName = saved.getContactPerson() != null && !saved.getContactPerson().isBlank()
                     ? saved.getContactPerson()
                     : (saved.getCompanyName() != null ? saved.getCompanyName() : "Valued Client");
 
-            String htmlBody = null;
-            try (java.io.InputStream is = getClass().getResourceAsStream("/templates/emails/customer-welcome.html")) {
-                if (is != null) {
-                    String template = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                    htmlBody = template
-                            .replace("{{NAME}}", customerName)
-                            .replace("{{CUSTOMER_CODE}}", saved.getCustomerCode() != null ? saved.getCustomerCode() : "N/A")
-                            .replace("{{EMAIL}}", rawEmail)
-                            .replace("{{PASSWORD}}", passwordForEmail);
-                }
-            } catch (Exception ex) {
-                log.warn("Could not load customer-welcome.html template: {}", ex.getMessage());
-            }
+            java.util.Map<String, String> vars = new java.util.HashMap<>();
+            vars.put("NAME", customerName);
+            vars.put("CLIENT_NAME", customerName);
+            vars.put("COMPANY_NAME", saved.getCompanyName() != null ? saved.getCompanyName() : customerName);
+            vars.put("CUSTOMER_CODE", saved.getCustomerCode() != null ? saved.getCustomerCode() : "N/A");
+            vars.put("EMAIL", rawEmail);
+            vars.put("PASSWORD", passwordForEmail);
+            vars.put("LOGIN_URL", "https://login.webliix.com");
 
-            if (htmlBody != null) {
-                emailService.sendAutomatedHtmlEmail(rawEmail, subject, htmlBody);
-            } else {
-                String body = "Hello " + customerName + ",\n\n"
-                        + "Welcome to Webliix! Your client portal account has been created successfully.\n\n"
-                        + "Client Portal Login Credentials:\n"
-                        + "• Portal URL: https://login.webliix.com\n"
-                        + "• Email: " + rawEmail + "\n"
-                        + "• Password: " + passwordForEmail + "\n\n"
-                        + "Log in at https://login.webliix.com to view project progress, milestone timelines, billing & invoices, and submit project updates or instructions.\n\n"
-                        + "Best regards,\nWebliix Team\ncontact@webliix.com";
-                emailService.sendEmail(rawEmail, subject, body);
-            }
+            emailService.sendTemplatedEmail("customer-welcome", rawEmail, vars);
         } catch (Exception ex) {
             log.warn("Could not provision or send automated welcome credential email to {}: {}", saved.getEmail(), ex.getMessage());
         }
@@ -255,8 +237,7 @@ public class CustomerServiceImpl implements CustomerService {
                 vars.put("CTA_TEXT", request.getCtaText() != null ? request.getCtaText() : "Open Client Workspace");
                 vars.put("CTA_URL", request.getCtaUrl() != null ? request.getCtaUrl() : "https://login.webliix.com");
 
-                String html = emailTemplateService.renderTemplateWithLayout(templateKey, vars);
-                emailService.sendCustomHtmlEmail(email.trim(), request.getSubject(), html);
+                emailService.sendTemplatedEmail(templateKey, email.trim(), request.getSubject(), vars);
                 sentCount++;
             }
         }

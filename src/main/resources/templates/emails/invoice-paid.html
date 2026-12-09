@@ -21,28 +21,32 @@
                         <td style="padding: 32px;">
                             <div style="display: inline-block; background-color: #ecfdf5; color: #059669; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; text-transform: uppercase; margin-bottom: 12px;">Payment Confirmed</div>
                             <h2 style="margin: 0 0 12px 0; color: #0f172a; font-size: 20px; font-weight: 700;">Payment Received & Verified</h2>
-                            <p style="margin: 0 0 20px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Dear <strong>[CUSTOMER_NAME]{{CLIENT_NAME}}</strong>,</p>
-                            <p style="margin: 0 0 24px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Thank you for your payment! We have successfully received and verified the transaction. Your invoice has been marked as <strong>PAID IN FULL</strong>.</p>
+                            <p style="margin: 0 0 20px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Dear <strong>{{CLIENT_NAME}}</strong>,</p>
+                            <p style="margin: 0 0 24px 0; color: #64748b; font-size: 14px; line-height: 1.6;">Thank you for your payment! We have successfully received and verified the transaction.</p>
 
                             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px;">
                                 <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b; width: 140px;"><strong>Invoice #:</strong></td>
-                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">[INVOICE_ID]{{INVOICE_NUMBER}}</td>
+                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">{{INVOICE_NUMBER}}</td>
                                     </tr>
                                     <tr>
                                         <td style="padding: 8px 0; color: #64748b;"><strong>Amount Paid:</strong></td>
-                                        <td style="padding: 8px 0; color: #059669; font-weight: 700; font-size: 16px;">[AMOUNT]{{AMOUNT}}</td>
+                                        <td style="padding: 8px 0; color: #059669; font-weight: 700; font-size: 16px;">{{AMOUNT}}</td>
                                     </tr>
                                     <tr>
-                                        <td style="padding: 8px 0; color: #64748b;"><strong>Status:</strong></td>
-                                        <td style="padding: 8px 0; color: #059669; font-weight: 700;">PAID IN FULL</td>
+                                        <td style="padding: 8px 0; color: #64748b;"><strong>Remaining Balance:</strong></td>
+                                        <td style="padding: 8px 0; color: #0f172a; font-weight: 600;">{{PENDING_AMOUNT}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 8px 0; color: #64748b;"><strong>Paid Date:</strong></td>
+                                        <td style="padding: 8px 0; color: #059669; font-weight: 700;">{{PAID_DATE}}</td>
                                     </tr>
                                 </table>
                             </div>
 
                             <div style="text-align: center; margin: 32px 0 24px;">
-                                <a href="https://login.webliix.com" style="background-color: #059669; color: #ffffff; padding: 12px 32px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 14px; display: inline-block;">
+                                <a href="{{PORTAL_URL}}" style="background-color: #059669; color: #ffffff; padding: 12px 32px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 14px; display: inline-block;">
                                     View Receipt in Client Portal
                                 </a>
                             </div>

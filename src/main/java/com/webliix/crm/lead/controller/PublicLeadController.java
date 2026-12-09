@@ -2,6 +2,8 @@ package com.webliix.crm.lead.controller;
 
 import com.webliix.crm.lead.dto.PublicLeadRequest;
 import com.webliix.crm.lead.dto.PublicLeadResponse;
+import com.webliix.crm.lead.dto.VeytableLeadRequest;
+import com.webliix.crm.lead.dto.VeytableLeadResponse;
 import com.webliix.crm.lead.service.LeadService;
 import com.webliix.security.service.RateLimiterService;
 import com.webliix.shared.response.ApiResponse;
@@ -19,7 +21,7 @@ import java.time.LocalDateTime;
 
 @Slf4j
 @RestController
-@RequestMapping({"/api/v1/public/leads", "/api/public/leads"})
+@RequestMapping({"/api/v1/public/leads", "/api/public/leads", "/api/v1/public/veytable", "/api/public/veytable"})
 @RequiredArgsConstructor
 public class PublicLeadController {
 
@@ -64,6 +66,81 @@ public class PublicLeadController {
         return ResponseEntity.ok(ApiResponse.<PublicLeadResponse>builder()
                 .success(true)
                 .message("Thank you for contacting Webliix! We have received your inquiry and sent a confirmation email.")
+                .data(response)
+                .build());
+    }
+
+    /**
+     * Public Form Ingestion Endpoint for Veytable (veytable.webliix.com).
+     * Accepts restaurant inquiry form data, enforces IP and email rate limiting,
+     * traps automated bots with honeypot validation, saves lead to CRM,
+     * and sends automated branded thank-you email using the CRM template.
+     */
+    @PostMapping({"/veytable", "/veytable/lead", "/lead"})
+    public ResponseEntity<ApiResponse<VeytableLeadResponse>> captureVeytableLead(
+            @Valid @RequestBody VeytableLeadRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String clientIp = getClientIp(httpRequest);
+
+        // 1. Server-side Rate Limiting (10 submissions per 15 minutes per IP; 5 per email)
+        rateLimiterService.checkRateLimit("veytable-lead:" + clientIp, 10, 900, "Veytable restaurant enquiry");
+        if (request.getWorkEmail() != null && !request.getWorkEmail().isBlank()) {
+            rateLimiterService.checkRateLimit("veytable-lead-email:" + request.getWorkEmail().trim().toLowerCase(), 5, 900, "Veytable restaurant enquiry");
+        }
+
+        // 2. Anti-Spam Honeypot Trap
+        if (request.getHoneypot() != null && !request.getHoneypot().isBlank()) {
+            log.warn("Veytable bot submission trapped and ignored via honeypot from IP: {}", clientIp);
+            VeytableLeadResponse fakeResponse = VeytableLeadResponse.builder()
+                    .leadId(0L)
+                    .restaurantName(request.getRestaurantName())
+                    .contactPerson(request.getYourName())
+                    .email(request.getWorkEmail())
+                    .status("NEW")
+                    .emailSent(true)
+                    .message("Thank you for contacting Veytable! We have received your inquiry.")
+                    .createdAt(LocalDateTime.now())
+                    .build();
+
+            return ResponseEntity.ok(ApiResponse.<VeytableLeadResponse>builder()
+                    .success(true)
+                    .message("Thank you for contacting Veytable!")
+                    .data(fakeResponse)
+                    .build());
+        }
+
+        // 3. Anti-Bot Fast-Submit Trap (Reject humanly impossible submit times < 1.2s)
+        if (request.getSubmissionTimestamp() != null) {
+            long now = System.currentTimeMillis();
+            long elapsedMs = now - request.getSubmissionTimestamp();
+            if (elapsedMs > 0 && elapsedMs < 1200) {
+                log.warn("Veytable bot detected via sub-second submission ({} ms) from IP: {}", elapsedMs, clientIp);
+                VeytableLeadResponse fakeResponse = VeytableLeadResponse.builder()
+                        .leadId(0L)
+                        .restaurantName(request.getRestaurantName())
+                        .contactPerson(request.getYourName())
+                        .email(request.getWorkEmail())
+                        .status("NEW")
+                        .emailSent(true)
+                        .message("Thank you for contacting Veytable!")
+                        .createdAt(LocalDateTime.now())
+                        .build();
+
+                return ResponseEntity.ok(ApiResponse.<VeytableLeadResponse>builder()
+                        .success(true)
+                        .message("Thank you for contacting Veytable!")
+                        .data(fakeResponse)
+                        .build());
+            }
+        }
+
+        // 4. Delegate lead creation, CRM notification, and thank-you email dispatch
+        VeytableLeadResponse response = leadService.createVeytableLead(request);
+
+        return ResponseEntity.ok(ApiResponse.<VeytableLeadResponse>builder()
+                .success(true)
+                .message("Thank you for contacting Veytable! We have received your inquiry and sent a confirmation email.")
                 .data(response)
                 .build());
     }

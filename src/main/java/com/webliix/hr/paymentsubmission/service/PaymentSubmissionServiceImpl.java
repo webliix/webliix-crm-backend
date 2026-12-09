@@ -293,25 +293,27 @@ public class PaymentSubmissionServiceImpl implements PaymentSubmissionService {
                 log.warn("Could not record payment ledger entity: {}", payEx.getMessage());
             }
 
-            // Email customer receipt with Webliix Team
+            // Email customer receipt using unified editable CRM template
             if (customer != null && customer.getEmail() != null && !customer.getEmail().isBlank()) {
                 try {
                     String custName = customer.getContactPerson() != null && !customer.getContactPerson().isBlank()
                             ? customer.getContactPerson()
                             : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Customer");
-                    String emailSubject = "Payment Receipt & Invoice Paid – " + targetInvoice.getInvoiceNumber();
-                    String htmlReceipt = null;
-                    try (java.io.InputStream is = getClass().getResourceAsStream("/templates/emails/invoice-paid.html")) {
-                        if (is != null) {
-                            htmlReceipt = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
-                                    .replace("[CUSTOMER_NAME]", custName)
-                                    .replace("[INVOICE_ID]", targetInvoice.getInvoiceNumber())
-                                    .replace("[AMOUNT]", submission.getCurrency() + " " + submission.getAmount());
-                        }
-                    }
-                    if (htmlReceipt != null) {
-                        emailService.sendAutomatedHtmlEmail(customer.getEmail(), emailSubject, htmlReceipt);
-                    }
+                    String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : custName;
+                    String currencyPrefix = submission.getCurrency() != null && !submission.getCurrency().isBlank()
+                            ? submission.getCurrency() + " " : "₹";
+
+                    java.util.Map<String, String> vars = new java.util.HashMap<>();
+                    vars.put("CLIENT_NAME", custName);
+                    vars.put("COMPANY_NAME", companyName);
+                    vars.put("INVOICE_NUMBER", targetInvoice.getInvoiceNumber());
+                    vars.put("AMOUNT", currencyPrefix + submission.getAmount());
+                    vars.put("PENDING_AMOUNT", currencyPrefix + (targetInvoice.getPendingAmount() != null ? targetInvoice.getPendingAmount() : "0.00"));
+                    vars.put("PAID_DATE", submission.getPaymentDate() != null ? submission.getPaymentDate().toString() : LocalDate.now().toString());
+                    vars.put("PAYMENT_METHOD", submission.getPaymentMethod() != null ? submission.getPaymentMethod() : "Submitted Payment");
+                    vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
+
+                    emailService.sendTemplatedEmail("invoice-paid", customer.getEmail(), vars);
                 } catch (Exception emailEx) {
                     log.warn("Could not dispatch customer invoice receipt email: {}", emailEx.getMessage());
                 }

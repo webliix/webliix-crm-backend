@@ -13,4 +13,10 @@ public class SendCustomerEmailRequest {
     private String message;
 
     private String recipientEmail;
+
+    private String templateKey;
+
+    private String ctaText;
+
+    private String ctaUrl;
 }

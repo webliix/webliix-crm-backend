@@ -13,6 +13,8 @@ public interface LeadService {
 
     PublicLeadResponse createPublicLead(PublicLeadRequest request);
 
+    com.webliix.crm.lead.dto.VeytableLeadResponse createVeytableLead(com.webliix.crm.lead.dto.VeytableLeadRequest request);
+
     LeadResponse getLead(Long id);
 
     Page<LeadResponse> getAllLeads(Pageable pageable);

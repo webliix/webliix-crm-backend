@@ -17,4 +17,6 @@ public class NewsletterBroadcastRequest {
 
     @NotBlank(message = "Broadcast content/body is required")
     private String content;
+
+    private String templateKey;
 }

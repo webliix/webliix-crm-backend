@@ -36,4 +36,8 @@ public class CreateReviewRequest {
     private String serviceUsed;
 
     private Boolean publishConsent;
+
+    private Boolean approved;
+
+    private Boolean featured;
 }

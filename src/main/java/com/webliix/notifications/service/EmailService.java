@@ -1,5 +1,7 @@
 package com.webliix.notifications.service;
 
+import java.util.Map;
+
 public interface EmailService {
 
     void sendEmail(String to, String subject, String body);
@@ -11,6 +13,12 @@ public interface EmailService {
     void sendConversationalEmail(String to, String subject, String body);
 
     void sendTemplateEmail(String to, String templateName, String subject);
+
+    void sendTemplatedEmail(String templateKey, String to, Map<String, String> variables);
+
+    void sendTemplatedEmail(String templateKey, String to, String subjectOverride, Map<String, String> variables);
+
+    void sendWithSender(String senderEmail, String senderName, String to, String subject, String htmlBody);
 
     void sendNotificationEmail(String to, String title, String message);
 
@@ -24,5 +32,5 @@ public interface EmailService {
 
     void sendCustomHtmlEmail(String to, String subject, String htmlBody);
 
-    void sendTemplateEmailWithSender(String to, String templateName, String subject, java.util.Map<String, String> variables, String senderEmail, String senderName);
+    void sendTemplateEmailWithSender(String to, String templateName, String subject, Map<String, String> variables, String senderEmail, String senderName);
 }

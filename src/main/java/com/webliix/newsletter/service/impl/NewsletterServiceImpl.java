@@ -84,10 +84,23 @@ public class NewsletterServiceImpl implements NewsletterService {
     @Transactional
     public int sendBroadcast(com.webliix.newsletter.dto.NewsletterBroadcastRequest request) {
         java.util.List<NewsletterSubscriber> activeSubscribers = subscriberRepository.findByStatus("ACTIVE");
+        String templateKey = (request.getTemplateKey() != null && !request.getTemplateKey().isBlank())
+                ? request.getTemplateKey().trim()
+                : "newsletter-broadcast";
+
         int count = 0;
         for (NewsletterSubscriber sub : activeSubscribers) {
             try {
-                emailService.sendEmail(sub.getEmail(), request.getSubject(), request.getContent());
+                java.util.Map<String, String> vars = new java.util.HashMap<>();
+                vars.put("NAME", sub.getName() != null && !sub.getName().isBlank() ? sub.getName() : "Subscriber");
+                vars.put("EMAIL", sub.getEmail());
+                vars.put("TITLE", request.getSubject());
+                vars.put("SUBJECT", request.getSubject());
+                vars.put("MESSAGE", request.getContent());
+                vars.put("UNSUBSCRIBE_URL", "https://webliix-crm-backend.onrender.com/api/v1/public/newsletter/unsubscribe?token="
+                        + (sub.getUnsubscribeToken() != null ? sub.getUnsubscribeToken() : ""));
+
+                emailService.sendTemplatedEmail(templateKey, sub.getEmail(), request.getSubject(), vars);
                 count++;
             } catch (Exception ex) {
                 log.error("Failed to send broadcast email to subscriber {}: {}", sub.getEmail(), ex.getMessage());
@@ -125,16 +138,13 @@ public class NewsletterServiceImpl implements NewsletterService {
 
     private void sendWelcomeEmail(NewsletterSubscriber sub) {
         try {
-            String subject = "Welcome to Webliix Updates & Insights!";
-            java.io.InputStream is = getClass().getResourceAsStream("/templates/emails/newsletter-welcome.html");
-            String htmlBody;
-            if (is != null) {
-                htmlBody = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            } else {
-                htmlBody = "<p>Welcome to Webliix Insights! Thank you for subscribing.</p>";
-            }
+            java.util.Map<String, String> vars = new java.util.HashMap<>();
+            vars.put("NAME", sub.getName() != null && !sub.getName().isBlank() ? sub.getName() : "Subscriber");
+            vars.put("EMAIL", sub.getEmail());
+            vars.put("UNSUBSCRIBE_URL", "https://webliix-crm-backend.onrender.com/api/v1/public/newsletter/unsubscribe?token="
+                    + (sub.getUnsubscribeToken() != null ? sub.getUnsubscribeToken() : ""));
 
-            emailService.sendAutomatedHtmlEmail(sub.getEmail(), subject, htmlBody);
+            emailService.sendTemplatedEmail("newsletter-welcome", sub.getEmail(), vars);
         } catch (Exception ex) {
             log.warn("Failed to dispatch newsletter welcome email to {}: {}", sub.getEmail(), ex.getMessage());
         }

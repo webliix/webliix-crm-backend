@@ -107,13 +107,18 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         Invoice saved = invoiceRepository.save(invoice);
 
-        // Automated Invoice Notification Email to Customer
+        // Automated Invoice Notification Email to Customer (via editable Settings template)
         if (customer != null && customer.getEmail() != null && !customer.getEmail().isBlank()) {
             try {
-                String recipientName = customer.getContactPerson() != null ? customer.getContactPerson() : customer.getCompanyName();
-                String subject = "Invoice #" + saved.getInvoiceNumber() + " Generated – Webliix";
+                String recipientName = customer.getContactPerson() != null && !customer.getContactPerson().isBlank()
+                        ? customer.getContactPerson()
+                        : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Client");
+                String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : recipientName;
                 String dueDateStr = saved.getDueDate() != null ? saved.getDueDate().toString() : "Due on receipt";
                 String issueDateStr = saved.getIssueDate() != null ? saved.getIssueDate().toString() : "Today";
+                String currencyCode = (saved.getProject() != null && saved.getProject().getCurrency() != null && !saved.getProject().getCurrency().isBlank())
+                        ? saved.getProject().getCurrency() : "INR";
+                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : "₹";
 
                 StringBuilder itemsRows = new StringBuilder();
                 if (saved.getItems() != null && !saved.getItems().isEmpty()) {
@@ -121,51 +126,33 @@ public class InvoiceServiceImpl implements InvoiceService {
                         itemsRows.append("<tr>")
                                  .append("<td style='padding: 8px; border-bottom: 1px solid #e2e8f0;'>").append(item.getItemName() != null ? item.getItemName() : "Service Item").append("</td>")
                                  .append("<td style='padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: center;'>").append(item.getQuantity() != null ? item.getQuantity() : 1).append("</td>")
-                                 .append("<td style='padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;'>₹").append(item.getTotalPrice() != null ? item.getTotalPrice() : "0.00").append("</td>")
+                                 .append("<td style='padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;'>").append(currencySym).append(item.getTotalPrice() != null ? item.getTotalPrice() : "0.00").append("</td>")
                                  .append("</tr>");
                     }
                 } else {
-                    itemsRows.append("<tr><td colspan='3' style='padding: 8px;'>Consulting & Engineering Services</td></tr>");
+                    itemsRows.append("<tr><td colspan='3' style='padding: 8px;'>Consulting &amp; Engineering Services</td></tr>");
                 }
 
-                String html = "<!DOCTYPE html><html><body style='font-family: Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;'>"
-                        + "<div style='max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;'>"
-                        + "  <div style='background-color: #0f172a; padding: 24px; text-align: center; color: #ffffff;'>"
-                        + "    <h2 style='margin: 0; font-size: 22px; font-weight: 800;'>Webliix Invoice</h2>"
-                        + "    <p style='margin: 6px 0 0; color: #94a3b8; font-size: 13px;'>Official Invoice Statement</p>"
-                        + "  </div>"
-                        + "  <div style='padding: 24px;'>"
-                        + "    <p style='font-size: 15px; margin: 0 0 16px;'>Dear <strong>" + recipientName + "</strong>,</p>"
-                        + "    <p style='font-size: 14px; color: #475569; margin: 0 0 20px; line-height: 1.5;'>A new invoice <strong>#" + saved.getInvoiceNumber() + "</strong> has been generated for your account. You can view, track, and download the official invoice directly from your client portal.</p>"
-                        + "    <div style='background-color: #f1f5f9; border-radius: 8px; padding: 16px; margin-bottom: 20px;'>"
-                        + "      <table style='width: 100%; font-size: 14px; border-collapse: collapse;'>"
-                        + "        <tr><td style='color: #64748b; padding: 4px 0;'>Invoice Number:</td><td style='font-weight: 700; text-align: right;'>" + saved.getInvoiceNumber() + "</td></tr>"
-                        + "        <tr><td style='color: #64748b; padding: 4px 0;'>Issue Date:</td><td style='font-weight: 600; text-align: right;'>" + issueDateStr + "</td></tr>"
-                        + "        <tr><td style='color: #64748b; padding: 4px 0;'>Due Date:</td><td style='font-weight: 700; color: #d97706; text-align: right;'>" + dueDateStr + "</td></tr>"
-                        + "        <tr><td style='color: #64748b; padding: 4px 0;'>Total Amount:</td><td style='font-weight: 800; font-size: 16px; color: #2563eb; text-align: right;'>₹" + saved.getTotalAmount() + "</td></tr>"
-                        + "        <tr><td style='color: #64748b; padding: 4px 0;'>Status:</td><td style='font-weight: 700; text-align: right;'>" + saved.getStatus() + "</td></tr>"
-                        + "      </table>"
-                        + "    </div>"
-                        + "    <h4 style='margin: 0 0 10px; font-size: 14px; color: #0f172a;'>Line Items Breakdown:</h4>"
-                        + "    <table style='width: 100%; font-size: 13px; border-collapse: collapse; margin-bottom: 24px;'>"
-                        + "      <tr style='background-color: #f8fafc; font-weight: 700; text-align: left;'>"
-                        + "        <th style='padding: 8px; border-bottom: 2px solid #cbd5e1;'>Item</th>"
-                        + "        <th style='padding: 8px; border-bottom: 2px solid #cbd5e1; text-align: center;'>Qty</th>"
-                        + "        <th style='padding: 8px; border-bottom: 2px solid #cbd5e1; text-align: right;'>Amount</th>"
-                        + "      </tr>"
-                        + itemsRows.toString()
-                        + "    </table>"
-                        + "    <div style='text-align: center; margin: 28px 0 16px;'>"
-                        + "      <a href='https://login.webliix.com/invoices' style='background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 6px; font-weight: 700; font-size: 14px; display: inline-block;'>View & Download Invoice</a>"
-                        + "    </div>"
-                        + "    <p style='font-size: 13px; color: #94a3b8; text-align: center; margin: 0;'>Or log in to your Client Portal at <a href='https://login.webliix.com' style='color: #2563eb;'>login.webliix.com</a>.</p>"
-                        + "  </div>"
-                        + "  <div style='background-color: #f8fafc; padding: 16px; text-align: center; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0;'>"
-                        + "    <p style='margin: 0;'>Sent with care by <strong>Webliix Team</strong></p>"
-                        + "  </div>"
-                        + "</div></body></html>";
+                String itemsTableHtml = "<table style='width: 100%; font-size: 13px; border-collapse: collapse; margin-bottom: 20px;'>"
+                        + "<tr style='background-color: #f8fafc; font-weight: 700; text-align: left;'>"
+                        + "<th style='padding: 8px; border-bottom: 2px solid #cbd5e1;'>Item</th>"
+                        + "<th style='padding: 8px; border-bottom: 2px solid #cbd5e1; text-align: center;'>Qty</th>"
+                        + "<th style='padding: 8px; border-bottom: 2px solid #cbd5e1; text-align: right;'>Amount</th>"
+                        + "</tr>" + itemsRows + "</table>";
 
-                emailService.sendAutomatedHtmlEmail(customer.getEmail(), subject, html);
+                java.util.Map<String, String> vars = new java.util.HashMap<>();
+                vars.put("CLIENT_NAME", recipientName);
+                vars.put("COMPANY_NAME", companyName);
+                vars.put("INVOICE_NUMBER", saved.getInvoiceNumber());
+                vars.put("ISSUE_DATE", issueDateStr);
+                vars.put("DUE_DATE", dueDateStr);
+                vars.put("CURRENCY", currencyCode);
+                vars.put("AMOUNT", currencySym + (saved.getTotalAmount() != null ? saved.getTotalAmount() : "0.00"));
+                vars.put("STATUS", saved.getStatus() != null ? saved.getStatus().name() : "ISSUED");
+                vars.put("ITEMS_HTML", itemsTableHtml);
+                vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
+
+                emailService.sendTemplatedEmail("invoice-generated", customer.getEmail(), vars);
             } catch (Exception ex) {
                 log.warn("Could not dispatch automated invoice HTML email to {}: {}", customer.getEmail(), ex.getMessage());
             }
@@ -421,19 +408,29 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .build();
         paymentRepository.save(payment);
 
-        // Send payment confirmation email notice to customer if email is configured
+        // Send payment confirmation email notice to customer using editable Settings template
         Customer customer = updatedInvoice.getCustomer();
         if (customer != null && customer.getEmail() != null && !customer.getEmail().isBlank()) {
             try {
                 String customerName = customer.getContactPerson() != null && !customer.getContactPerson().isBlank()
                         ? customer.getContactPerson()
                         : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Client");
-                String subject = "Payment Receipt for Invoice #" + updatedInvoice.getInvoiceNumber() + " – Webliix";
-                String body = "<p>Dear " + customerName + ",</p>"
-                        + "<p>A payment of <strong>₹" + req.getAmount() + "</strong> has been successfully recorded for invoice <strong>#" + updatedInvoice.getInvoiceNumber() + "</strong>.</p>"
-                        + "<p>Remaining Balance: <strong>₹" + updatedInvoice.getPendingAmount() + "</strong></p>"
-                        + "<p>Thank you for your business!<br/>Webliix Finance Team</p>";
-                emailService.sendAutomatedHtmlEmail(customer.getEmail(), subject, body);
+                String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : customerName;
+                String currencyCode = (updatedInvoice.getProject() != null && updatedInvoice.getProject().getCurrency() != null && !updatedInvoice.getProject().getCurrency().isBlank())
+                        ? updatedInvoice.getProject().getCurrency() : "INR";
+                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : "₹";
+
+                java.util.Map<String, String> vars = new java.util.HashMap<>();
+                vars.put("CLIENT_NAME", customerName);
+                vars.put("COMPANY_NAME", companyName);
+                vars.put("INVOICE_NUMBER", updatedInvoice.getInvoiceNumber());
+                vars.put("AMOUNT", currencySym + (req.getAmount() != null ? req.getAmount() : "0.00"));
+                vars.put("PENDING_AMOUNT", currencySym + (updatedInvoice.getPendingAmount() != null ? updatedInvoice.getPendingAmount() : "0.00"));
+                vars.put("PAID_DATE", payment.getPaymentDate() != null ? payment.getPaymentDate().toString() : java.time.LocalDate.now().toString());
+                vars.put("PAYMENT_METHOD", pm.name());
+                vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
+
+                emailService.sendTemplatedEmail("invoice-paid", customer.getEmail(), vars);
             } catch (Exception ex) {
                 log.warn("Failed to dispatch payment receipt email to {}: {}", customer.getEmail(), ex.getMessage());
             }

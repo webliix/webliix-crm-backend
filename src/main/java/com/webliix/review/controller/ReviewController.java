@@ -38,10 +38,23 @@ public class ReviewController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<ReviewDTO>> createReview(@Valid @RequestBody CreateReviewRequest request) {
-        ReviewDTO response = reviewService.submitPublicReview(request);
+        ReviewDTO response = reviewService.createReviewAdmin(request);
         return ResponseEntity.ok(ApiResponse.<ReviewDTO>builder()
                 .success(true)
                 .message("Review created successfully")
+                .data(response)
+                .build());
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<ReviewDTO>> updateReview(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateReviewRequest request
+    ) {
+        ReviewDTO response = reviewService.updateReview(id, request);
+        return ResponseEntity.ok(ApiResponse.<ReviewDTO>builder()
+                .success(true)
+                .message("Review updated successfully")
                 .data(response)
                 .build());
     }

@@ -13,6 +13,10 @@ public interface ReviewService {
 
     ReviewDTO submitPublicReview(CreateReviewRequest request);
 
+    ReviewDTO createReviewAdmin(CreateReviewRequest request);
+
+    ReviewDTO updateReview(Long id, CreateReviewRequest request);
+
     Page<ReviewDTO> getAllReviewsAdmin(Pageable pageable);
 
     ReviewDTO toggleApproved(Long id);

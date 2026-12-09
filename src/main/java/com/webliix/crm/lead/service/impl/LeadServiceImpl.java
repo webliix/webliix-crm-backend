@@ -151,6 +151,98 @@ public class LeadServiceImpl implements LeadService {
                 .build();
     }
 
+    @Override
+    @Transactional
+    public com.webliix.crm.lead.dto.VeytableLeadResponse createVeytableLead(com.webliix.crm.lead.dto.VeytableLeadRequest request) {
+        if (!Boolean.TRUE.equals(request.getAgreedToContact())) {
+            throw new IllegalArgumentException("You must agree to be contacted by Veytable regarding this enquiry.");
+        }
+
+        String cleanRestaurant = sanitize(request.getRestaurantName());
+        if (cleanRestaurant.length() > 250) cleanRestaurant = cleanRestaurant.substring(0, 250);
+
+        String cleanName = sanitize(request.getYourName());
+        if (cleanName.length() > 250) cleanName = cleanName.substring(0, 250);
+
+        String cleanEmail = sanitize(request.getWorkEmail()).toLowerCase();
+        if (cleanEmail.length() > 250) cleanEmail = cleanEmail.substring(0, 250);
+
+        String cleanPhone = request.getPhoneNumber() != null ? sanitize(request.getPhoneNumber()) : null;
+        if (cleanPhone != null && cleanPhone.length() > 48) cleanPhone = cleanPhone.substring(0, 48);
+
+        String cleanHelp = request.getHowCanWeHelp() != null ? sanitize(request.getHowCanWeHelp()) : "";
+
+        String fullRequirements = "Source: veytable.webliix.com | Restaurant: " + cleanRestaurant
+                + (cleanHelp.isBlank() ? "" : " | Notes: " + cleanHelp);
+
+        Lead lead = Lead.builder()
+                .companyName(cleanRestaurant)
+                .contactPerson(cleanName)
+                .email(cleanEmail)
+                .phone(cleanPhone)
+                .requirements(fullRequirements)
+                .notes("Inquiry received from veytable.webliix.com contact form.")
+                .source(LeadSource.VEYTABLE)
+                .status(LeadStatus.NEW)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+
+        Lead saved = leadRepository.save(lead);
+        log.info("Veytable public lead captured successfully. ID: {}, Restaurant: {}, Email: {}", saved.getId(), cleanRestaurant, cleanEmail);
+
+        // 1. Dispatch Automated Thank You Email using CRM Template
+        boolean emailSent = false;
+        try {
+            java.util.Map<String, String> variables = new java.util.HashMap<>();
+            variables.put("NAME", cleanName);
+            variables.put("YOUR_NAME", cleanName);
+            variables.put("RESTAURANT_NAME", cleanRestaurant);
+            variables.put("EMAIL", cleanEmail);
+            variables.put("PHONE", cleanPhone != null ? cleanPhone : "Not provided");
+            variables.put("MESSAGE", !cleanHelp.isBlank() ? cleanHelp : "General restaurant inquiry / demo request");
+            variables.put("DATE", java.time.LocalDate.now().toString());
+
+            emailService.sendTemplatedEmail("veytable-lead-thank-you", cleanEmail, variables);
+            emailSent = true;
+            log.info("Automated thank-you email queued for {}", cleanEmail);
+        } catch (Exception ex) {
+            log.error("Failed to send Veytable automated thank-you email to {}: {}", cleanEmail, ex.getMessage());
+        }
+
+        // 2. Publish Internal Notification for CRM Staff / Admins
+        try {
+            eventPublisher.publishEvent(new com.webliix.crm.lead.event.PublicLeadSubmittedEvent(
+                    this,
+                    saved.getId(),
+                    saved.getContactPerson(),
+                    saved.getCompanyName(),
+                    saved.getEmail(),
+                    saved.getPhone(),
+                    saved.getRequirements(),
+                    "Veytable Restaurant Inquiry",
+                    null,
+                    "veytable.webliix.com",
+                    "/contact",
+                    saved.getCreatedAt()
+            ));
+        } catch (Exception ex) {
+            log.error("Failed to publish domain event for Veytable lead ID {}: {}", saved.getId(), ex.getMessage());
+        }
+
+        return com.webliix.crm.lead.dto.VeytableLeadResponse.builder()
+                .leadId(saved.getId())
+                .restaurantName(saved.getCompanyName())
+                .contactPerson(saved.getContactPerson())
+                .email(saved.getEmail())
+                .phone(saved.getPhone())
+                .status(saved.getStatus().name())
+                .emailSent(emailSent)
+                .message("Thank you for contacting Veytable! We have received your inquiry and sent a confirmation email.")
+                .createdAt(saved.getCreatedAt())
+                .build();
+    }
+
     private String sanitize(String input) {
         if (input == null) return "";
         return input.replaceAll("<[^>]*>", "").trim();
@@ -233,7 +325,7 @@ public class LeadServiceImpl implements LeadService {
                     ? lead.getContactPerson()
                     : (lead.getCompanyName() != null ? lead.getCompanyName() : "Prospective Client"));
 
-        sendLeadEmailInternal(recipient, leadName, request.getSubject(), request.getMessage(), request.getCtaText(), request.getCtaUrl());
+        sendLeadEmailInternal(recipient, leadName, request.getSubject(), request.getMessage(), request.getCtaText(), request.getCtaUrl(), request.getTemplateKey());
     }
 
     @Override
@@ -247,22 +339,26 @@ public class LeadServiceImpl implements LeadService {
                 ? request.getRecipientName().trim()
                 : "Valued Client";
 
-        sendLeadEmailInternal(recipient.trim(), recipientName, request.getSubject(), request.getMessage(), request.getCtaText(), request.getCtaUrl());
+        sendLeadEmailInternal(recipient.trim(), recipientName, request.getSubject(), request.getMessage(), request.getCtaText(), request.getCtaUrl(), request.getTemplateKey());
     }
 
-    private void sendLeadEmailInternal(String recipient, String recipientName, String subject, String message, String ctaText, String ctaUrl) {
+    private void sendLeadEmailInternal(String recipient, String recipientName, String subject, String message, String ctaText, String ctaUrl, String requestedTemplateKey) {
+        String templateKey = (requestedTemplateKey != null && !requestedTemplateKey.isBlank())
+                ? requestedTemplateKey.trim()
+                : "lead-direct-message";
+
         java.util.Map<String, String> vars = new java.util.HashMap<>();
         vars.put("LEAD_NAME", recipientName);
         vars.put("CLIENT_NAME", recipientName);
         vars.put("NAME", recipientName);
         vars.put("COMPANY_NAME", recipientName);
+        vars.put("TITLE", subject);
         vars.put("SUBJECT", subject);
         vars.put("MESSAGE", message);
         vars.put("CTA_TEXT", ctaText != null && !ctaText.isBlank() ? ctaText : "Discuss Your Project");
         vars.put("CTA_URL", ctaUrl != null && !ctaUrl.isBlank() ? ctaUrl : "https://webliix.com/contact");
 
-        String html = emailTemplateService.renderTemplateWithLayout("lead-direct-message", vars);
-        emailService.sendCustomHtmlEmail(recipient, subject, html);
-        log.info("Direct lead email successfully dispatched to {} with subject '{}'", recipient, subject);
+        emailService.sendTemplatedEmail(templateKey, recipient, subject, vars);
+        log.info("Direct lead email successfully dispatched to {} using template '{}' with subject '{}'", recipient, templateKey, subject);
     }
 }

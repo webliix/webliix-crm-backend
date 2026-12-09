@@ -164,10 +164,10 @@ public class BlogServiceImpl implements BlogService {
                 request.getReadingTimeMinutes() != null ? request.getReadingTimeMinutes() : calculateReadingTime(post.getContent())
         );
 
-        post.setSeoTitle(request.getSeoTitle() != null ? request.getSeoTitle() : post.getTitle());
-        post.setSeoDescription(request.getSeoDescription() != null ? request.getSeoDescription() : post.getSummary());
-        post.setCanonicalUrl(request.getCanonicalUrl() != null ? request.getCanonicalUrl() : "https://webliix.com/blog/" + post.getSlug());
-        post.setOgImageUrl(request.getOgImageUrl() != null ? request.getOgImageUrl() : post.getCoverImageUrl());
+        post.setSeoTitle(request.getSeoTitle() != null && !request.getSeoTitle().isBlank() ? request.getSeoTitle() : post.getTitle());
+        post.setSeoDescription(request.getSeoDescription() != null && !request.getSeoDescription().isBlank() ? request.getSeoDescription() : post.getSummary());
+        post.setCanonicalUrl(request.getCanonicalUrl() != null && !request.getCanonicalUrl().isBlank() ? request.getCanonicalUrl() : "https://webliix.com/blog/" + post.getSlug());
+        post.setOgImageUrl(request.getOgImageUrl() != null && !request.getOgImageUrl().isBlank() ? request.getOgImageUrl() : post.getCoverImageUrl());
 
         if (request.getEnableAds() != null) post.setEnableAds(request.getEnableAds());
         if (request.getAdSenseClientId() != null) post.setAdSenseClientId(request.getAdSenseClientId());

@@ -52,23 +52,25 @@ public class InvoiceReminderScheduler {
                 if (invoice.getDueDate() != null && !invoice.getDueDate().isAfter(threshold)) {
                     if (invoice.getCustomer() != null && invoice.getCustomer().getEmail() != null) {
                         try {
-                            String subject = "Payment Due Notice - Invoice " + invoice.getInvoiceNumber();
+                            String clientName = invoice.getCustomer().getContactPerson() != null && !invoice.getCustomer().getContactPerson().isBlank()
+                                    ? invoice.getCustomer().getContactPerson()
+                                    : (invoice.getCustomer().getCompanyName() != null ? invoice.getCustomer().getCompanyName() : "Valued Client");
+                            String invoiceCurrency = (invoice.getProject() != null && invoice.getProject().getCurrency() != null)
+                                    ? invoice.getProject().getCurrency() : "INR";
+                            String currencySym = "USD".equalsIgnoreCase(invoiceCurrency) ? "$" : "₹";
                             String amountFormatted = invoice.getTotalAmount() != null
-                                    ? "â‚¹" + invoice.getTotalAmount().toPlainString()
-                                    : "â‚¹0.00";
-                            String html = "<!DOCTYPE html><html><body style=\"font-family: Arial, sans-serif; background-color: #f8fafc; padding: 24px;\">" +
-                                    "<div style=\"max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; padding: 32px;\">" +
-                                    "<h2 style=\"color: #0f172a; margin-top: 0;\">Invoice Payment Reminder</h2>" +
-                                    "<p style=\"color: #64748b;\">Dear " + invoice.getCustomer().getCompanyName() + ",</p>" +
-                                    "<p style=\"color: #64748b;\">This is a reminder that invoice <strong>" + invoice.getInvoiceNumber() + "</strong> " +
-                                    "for <strong>" + amountFormatted + "</strong> is due on <strong>" + invoice.getDueDate() + "</strong>.</p>" +
-                                    "<div style=\"text-align: center; margin: 28px 0;\">" +
-                                    "<a href=\"https://login.webliix.com\" style=\"background-color: #f59e0b; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;\">Pay Online</a>" +
-                                    "</div>" +
-                                    "<p style=\"color: #94a3b8; font-size: 12px;\">Webliix Hub Finance â€¢ billing@webliix.com</p>" +
-                                    "</div></body></html>";
+                                    ? currencySym + invoice.getTotalAmount().toPlainString()
+                                    : currencySym + "0.00";
 
-                            emailService.sendAutomatedHtmlEmail(invoice.getCustomer().getEmail(), subject, html);
+                            java.util.Map<String, String> vars = new java.util.HashMap<>();
+                            vars.put("CLIENT_NAME", clientName);
+                            vars.put("COMPANY_NAME", invoice.getCustomer().getCompanyName() != null ? invoice.getCustomer().getCompanyName() : clientName);
+                            vars.put("INVOICE_NUMBER", invoice.getInvoiceNumber());
+                            vars.put("AMOUNT", amountFormatted);
+                            vars.put("DUE_DATE", invoice.getDueDate().toString());
+                            vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
+
+                            emailService.sendTemplatedEmail("invoice-reminder", invoice.getCustomer().getEmail(), vars);
                             sentCount++;
                         } catch (Exception ex) {
                             log.error("Failed to send reminder for invoice {}: {}", invoice.getInvoiceNumber(), ex.getMessage());
@@ -101,10 +103,19 @@ public class InvoiceReminderScheduler {
             if (quotation.getCustomer() != null && quotation.getCustomer().getEmail() != null) {
                 if (quotation.getValidTill() != null && !quotation.getValidTill().isBefore(LocalDate.now())) {
                     try {
-                        String subject = "Proposal Follow-up - Quotation " + quotation.getQuotationNumber();
-                        String html = "<p>Dear " + quotation.getCustomer().getCompanyName() + ", this is a quick follow-up regarding quotation <strong>" +
-                                quotation.getQuotationNumber() + "</strong> valid till " + quotation.getValidTill() + ". Please log in to your portal to review and approve.</p>";
-                        emailService.sendAutomatedHtmlEmail(quotation.getCustomer().getEmail(), subject, html);
+                        String clientName = quotation.getCustomer().getContactPerson() != null && !quotation.getCustomer().getContactPerson().isBlank()
+                                ? quotation.getCustomer().getContactPerson()
+                                : (quotation.getCustomer().getCompanyName() != null ? quotation.getCustomer().getCompanyName() : "Valued Client");
+
+                        java.util.Map<String, String> vars = new java.util.HashMap<>();
+                        vars.put("CLIENT_NAME", clientName);
+                        vars.put("COMPANY_NAME", quotation.getCustomer().getCompanyName() != null ? quotation.getCustomer().getCompanyName() : clientName);
+                        vars.put("QUOTATION_NUMBER", quotation.getQuotationNumber());
+                        vars.put("TOTAL_AMOUNT", quotation.getTotalAmount() != null ? "₹" + quotation.getTotalAmount().toPlainString() : "See Portal");
+                        vars.put("VALID_DATE", quotation.getValidTill().toString());
+                        vars.put("PORTAL_URL", "https://login.webliix.com");
+
+                        emailService.sendTemplatedEmail("quotation-sent", quotation.getCustomer().getEmail(), vars);
                         sentCount++;
                     } catch (Exception ex) {
                         log.error("Failed to send quotation follow-up {}: {}", quotation.getQuotationNumber(), ex.getMessage());

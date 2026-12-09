@@ -25,4 +25,6 @@ public class SendLeadEmailRequest {
     private String ctaText;
 
     private String ctaUrl;
+
+    private String templateKey;
 }

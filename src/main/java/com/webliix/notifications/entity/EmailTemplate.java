@@ -28,6 +28,10 @@ public class EmailTemplate {
     @Column(nullable = false, unique = true)
     private String templateKey;
 
+    @Column(nullable = false, length = 40)
+    @Builder.Default
+    private String category = "AUTOMATED";
+
     @Column(nullable = false)
     private String subject;
 
@@ -40,6 +44,10 @@ public class EmailTemplate {
     @Column(name = "sender_email", length = 120)
     @Builder.Default
     private String senderEmail = "noreply@webliix.com";
+
+    @Column(name = "sender_name", length = 120)
+    @Builder.Default
+    private String senderName = "Webliix Team";
 
     @Column(name = "header_html", columnDefinition = "TEXT")
     private String headerHtml;

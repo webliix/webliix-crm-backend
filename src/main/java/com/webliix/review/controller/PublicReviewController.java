@@ -33,7 +33,7 @@ public class PublicReviewController {
         ReviewDTO response = reviewService.submitPublicReview(request);
         return ResponseEntity.ok(ApiResponse.<ReviewDTO>builder()
                 .success(true)
-                .message("Thank you for submitting your feedback! Your review is now live.")
+                .message("Thank you for submitting your feedback! Your review has been received for moderation.")
                 .data(response)
                 .build());
     }
