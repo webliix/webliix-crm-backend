@@ -42,6 +42,7 @@ public class Lead {
 
     private String country;
 
+    @Column(columnDefinition = "TEXT")
     private String requirements;
 
     @Column(name = "estimated_value", precision = 19, scale = 2)
@@ -56,6 +57,7 @@ public class Lead {
     @Column(name = "next_follow_up_date")
     private LocalDate nextFollowUpDate;
 
+    @Column(columnDefinition = "TEXT")
     private String notes;
 
     @Column(name = "assigned_to")

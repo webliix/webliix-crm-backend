@@ -26,6 +26,8 @@ public interface EmailService {
 
     void sendForgotPasswordOtpEmail(String to, String name, String otp, int expirationMinutes);
 
+    void sendForgotPasswordOtpEmail(String to, String name, String otp, int expirationMinutes, String resetUrl);
+
     void sendPasswordResetSuccessEmail(String to, String name);
 
     void sendSupportHtmlEmail(String to, String subject, String htmlBody);

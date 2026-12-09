@@ -1,5 +1,6 @@
 package com.webliix.portal.controller;
 
+import com.webliix.crm.customer.repository.CustomerRepository;
 import com.webliix.finance.enums.InvoiceStatus;
 import com.webliix.finance.repository.InvoiceRepository;
 import com.webliix.notifications.service.NotificationService;
@@ -8,6 +9,7 @@ import com.webliix.security.annotation.RequirePermission;
 import com.webliix.tickets.enums.TicketStatus;
 import com.webliix.tickets.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,14 +29,31 @@ public class PortalDashboardController {
     private final InvoiceRepository invoiceRepository;
     private final TicketRepository ticketRepository;
     private final NotificationService notificationService;
+    private final CustomerRepository customerRepository;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> dashboard(Authentication authentication) {
-        String email = authentication != null ? authentication.getName() : "";
+        String email = authentication != null && authentication.getName() != null
+                ? authentication.getName().trim().toLowerCase()
+                : "";
 
-        long totalProjects = projectRepository.count();
-        long pendingInvoices = invoiceRepository.countByStatusNot(InvoiceStatus.PAID);
-        long openTickets = ticketRepository.countByStatus(TicketStatus.OPEN) + ticketRepository.countByStatus(TicketStatus.IN_PROGRESS);
+        var customerOpt = !email.isBlank()
+                ? customerRepository.findByEmail(email).or(() -> customerRepository.findByEmail(authentication.getName()))
+                : java.util.Optional.<com.webliix.crm.customer.entity.Customer>empty();
+
+        long totalProjects = !email.isBlank()
+                ? projectRepository.findByCustomerEmail(email, PageRequest.of(0, 1)).getTotalElements()
+                : 0L;
+        long pendingInvoices = !email.isBlank()
+                ? invoiceRepository.findByCustomerEmail(email, PageRequest.of(0, 500)).getContent().stream()
+                    .filter(i -> i.getStatus() != InvoiceStatus.PAID)
+                    .count()
+                : 0L;
+        long openTickets = customerOpt
+                .map(c -> ticketRepository.findByCustomerIdOrderByCreatedAtDesc(c.getId()).stream()
+                        .filter(t -> t.getStatus() == TicketStatus.OPEN || t.getStatus() == TicketStatus.IN_PROGRESS)
+                        .count())
+                .orElse(0L);
         long unreadNotifications = authentication == null
                 ? 0
                 : notificationService.getUnreadNotificationsForUser(authentication).size();
@@ -44,7 +63,6 @@ public class PortalDashboardController {
         payload.put("pendingInvoices", pendingInvoices);
         payload.put("openTickets", openTickets);
         payload.put("unreadNotifications", unreadNotifications);
-        payload.put("files", 12);
 
         return ResponseEntity.ok(payload);
     }

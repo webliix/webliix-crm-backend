@@ -22,6 +22,7 @@ public class ProjectBillingResponse {
     private Long customerId;
     private String customerName;
     private String customerCompanyName;
+    private String currency;
     private BigDecimal budget;
     private BigDecimal totalBilled;
     private BigDecimal totalPaid;

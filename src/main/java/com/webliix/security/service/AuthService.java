@@ -211,6 +211,10 @@ public class AuthService {
     }
 
     public String forgotPassword(ForgotPasswordRequest request) {
+        return forgotPassword(request, null);
+    }
+
+    public String forgotPassword(ForgotPasswordRequest request, HttpServletRequest httpRequest) {
         String email = request.getEmail().trim().toLowerCase();
         rateLimiterService.checkRateLimit("forgot-password:" + email, 5, 3600, "forgot password");
 
@@ -271,7 +275,16 @@ public class AuthService {
 
         try {
             String otp = otpService.generateAndStoreOtp(OtpService.PREFIX_PASSWORD_RESET, email);
-            emailService.sendForgotPasswordOtpEmail(user.getEmail(), user.getFirstName(), otp, 5);
+            String resetToken = otpService.createResetToken(email);
+            if (resetToken != null && !resetToken.isBlank()) {
+                String baseUrl = resolveResetBaseUrl(request, httpRequest, user);
+                String encodedEmail = java.net.URLEncoder.encode(email, java.nio.charset.StandardCharsets.UTF_8);
+                String encodedToken = java.net.URLEncoder.encode(resetToken, java.nio.charset.StandardCharsets.UTF_8);
+                String resetUrl = baseUrl + "?email=" + encodedEmail + "&resetToken=" + encodedToken;
+                emailService.sendForgotPasswordOtpEmail(user.getEmail(), user.getFirstName(), otp, 5, resetUrl);
+            } else {
+                emailService.sendForgotPasswordOtpEmail(user.getEmail(), user.getFirstName(), otp, 5);
+            }
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (Exception e) {
@@ -280,6 +293,27 @@ public class AuthService {
         }
 
         return "A 6-digit verification code has been sent to " + email;
+    }
+
+    private String resolveResetBaseUrl(ForgotPasswordRequest request, HttpServletRequest httpRequest, User user) {
+        if (request.getResetBaseUrl() != null && !request.getResetBaseUrl().isBlank()) {
+            return request.getResetBaseUrl().trim();
+        }
+        String origin = httpRequest != null ? httpRequest.getHeader("Origin") : null;
+        if (origin != null && !origin.isBlank()) {
+            String cleanOrigin = origin.replaceAll("/+$", "");
+            if (cleanOrigin.contains("crm") || "CRM".equalsIgnoreCase(request.getPortal())) {
+                return cleanOrigin + "/forgot-password";
+            }
+            return cleanOrigin + "/login";
+        }
+        String portalHint = request.getPortal() != null ? request.getPortal().trim().toUpperCase() : "";
+        if ("CRM".equals(portalHint)) return "https://crm.webliix.com/forgot-password";
+        if ("EMPLOYEE".equals(portalHint)) return "https://employee.webliix.com/login";
+        if ("CLIENT".equals(portalHint)) return "https://login.webliix.com/login";
+        boolean isEmployee = user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(r -> "EMPLOYEE".equalsIgnoreCase(r.getName()));
+        return isEmployee ? "https://employee.webliix.com/login" : "https://login.webliix.com/login";
     }
 
     public VerifyResetOtpResponse verifyResetOtp(VerifyResetOtpRequest request) {

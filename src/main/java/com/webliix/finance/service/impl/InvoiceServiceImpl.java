@@ -44,6 +44,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final EmailService emailService;
     private final com.webliix.notifications.service.NotificationService notificationService;
     private final com.webliix.finance.payment.repository.PaymentRepository paymentRepository;
+    private final com.webliix.finance.service.CurrencyConversionService currencyConversionService;
 
     @Override
     @Transactional
@@ -106,6 +107,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoice.getPendingAmount() == null) {
             invoice.setPendingAmount(invoice.getTotalAmount());
         }
+        applyCurrencyAndConversionSnapshot(invoice, req.getCurrency());
         Invoice saved = invoiceRepository.save(invoice);
 
         // Automated Invoice Notification Email to Customer (via editable Settings template)
@@ -117,10 +119,12 @@ public class InvoiceServiceImpl implements InvoiceService {
                 String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : recipientName;
                 String dueDateStr = saved.getDueDate() != null ? saved.getDueDate().toString() : "Due on receipt";
                 String issueDateStr = saved.getIssueDate() != null ? saved.getIssueDate().toString() : "Today";
-                String currencyCode = (saved.getProject() != null && saved.getProject().getCurrency() != null && !saved.getProject().getCurrency().isBlank())
-                        ? saved.getProject().getCurrency()
-                        : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry());
-                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : ("EUR".equalsIgnoreCase(currencyCode) ? "€" : ("GBP".equalsIgnoreCase(currencyCode) ? "£" : "₹"));
+                String currencyCode = saved.getCurrency() != null && !saved.getCurrency().isBlank()
+                        ? saved.getCurrency()
+                        : ((saved.getProject() != null && saved.getProject().getCurrency() != null && !saved.getProject().getCurrency().isBlank())
+                            ? saved.getProject().getCurrency()
+                            : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry()));
+                String currencySym = com.webliix.finance.service.CurrencyConversionService.currencySymbol(currencyCode);
 
                 StringBuilder itemsRows = new StringBuilder();
                 if (saved.getItems() != null && !saved.getItems().isEmpty()) {
@@ -305,6 +309,18 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         updated.setCreatedAt(invoice.getCreatedAt());
         updated.setUpdatedAt(LocalDateTime.now());
+        updated.setExchangeRateToInr(invoice.getExchangeRateToInr());
+        updated.setExchangeRateDate(invoice.getExchangeRateDate());
+        updated.setExchangeRateSource(invoice.getExchangeRateSource());
+        String targetCurrency = (req.getCurrency() != null && !req.getCurrency().isBlank())
+                ? req.getCurrency().trim().toUpperCase()
+                : invoice.getCurrency();
+        if (targetCurrency != null && invoice.getCurrency() != null && !targetCurrency.equalsIgnoreCase(invoice.getCurrency())) {
+            updated.setExchangeRateToInr(null);
+            updated.setExchangeRateDate(null);
+            updated.setExchangeRateSource(null);
+        }
+        applyCurrencyAndConversionSnapshot(updated, targetCurrency);
         Invoice saved = invoiceRepository.save(updated);
         return InvoiceMapper.toResponse(saved);
     }
@@ -345,23 +361,54 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Override
     @Cacheable(value = "invoiceDashboard")
     public InvoiceDashboardResponse getDashboard() {
-        long total = invoiceRepository.count();
-        long paid = invoiceRepository.countByStatus(com.webliix.finance.enums.InvoiceStatus.PAID);
-        long overdue = invoiceRepository.countByStatus(com.webliix.finance.enums.InvoiceStatus.OVERDUE);
-        long pending = invoiceRepository.countByStatusNot(com.webliix.finance.enums.InvoiceStatus.PAID);
-        BigDecimal totalAmount = invoiceRepository.sumTotalAmount();
-        BigDecimal paidAmount = invoiceRepository.sumPaidAmount();
-        BigDecimal pendingAmount = invoiceRepository.sumPendingAmount();
+        List<Invoice> all = invoiceRepository.findAll();
+        long total = all.size();
+        long paid = 0;
+        long overdue = 0;
+        long pendingCount = 0;
+        BigDecimal totalAmountInr = BigDecimal.ZERO;
+        BigDecimal paidAmountInr = BigDecimal.ZERO;
+        BigDecimal pendingAmountInr = BigDecimal.ZERO;
+
+        for (Invoice inv : all) {
+            if (inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID) {
+                paid++;
+            } else {
+                pendingCount++;
+                if (inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.OVERDUE) {
+                    overdue++;
+                }
+            }
+            BigDecimal invTotal = inv.getTotalAmount() != null ? inv.getTotalAmount() : BigDecimal.ZERO;
+            BigDecimal invPaid = inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID
+                    ? ((inv.getPaidAmount() != null && inv.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) ? inv.getPaidAmount() : invTotal)
+                    : (inv.getPaidAmount() != null ? inv.getPaidAmount() : BigDecimal.ZERO);
+            BigDecimal invPending = inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID
+                    ? BigDecimal.ZERO
+                    : (inv.getPendingAmount() != null ? inv.getPendingAmount() : invTotal.subtract(invPaid).max(BigDecimal.ZERO));
+
+            String code = resolveEffectiveCurrency(inv, null);
+            BigDecimal rate = inv.getExchangeRateToInr();
+            totalAmountInr = totalAmountInr.add(inv.getInrTotalAmount() != null
+                    ? inv.getInrTotalAmount()
+                    : currencyConversionService.convertToInr(invTotal, code, rate));
+            paidAmountInr = paidAmountInr.add(inv.getInrPaidAmount() != null && inv.getStatus() != com.webliix.finance.enums.InvoiceStatus.PAID
+                    ? inv.getInrPaidAmount()
+                    : currencyConversionService.convertToInr(invPaid, code, rate));
+            pendingAmountInr = pendingAmountInr.add(inv.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID
+                    ? BigDecimal.ZERO
+                    : (inv.getInrPendingAmount() != null ? inv.getInrPendingAmount() : currencyConversionService.convertToInr(invPending, code, rate)));
+        }
 
         InvoiceDashboardResponse response = new InvoiceDashboardResponse();
         response.setTotalInvoices(total);
         response.setPaidInvoices(paid);
         response.setOverdueInvoices(overdue);
-        response.setPendingInvoices(pending);
-        response.setTotalRevenue(totalAmount != null ? totalAmount : BigDecimal.ZERO);
-        response.setTotalAmount(totalAmount != null ? totalAmount : BigDecimal.ZERO);
-        response.setPaidAmount(paidAmount != null ? paidAmount : BigDecimal.ZERO);
-        response.setPendingAmount(pendingAmount != null ? pendingAmount : BigDecimal.ZERO);
+        response.setPendingInvoices(pendingCount);
+        response.setTotalRevenue(totalAmountInr);
+        response.setTotalAmount(totalAmountInr);
+        response.setPaidAmount(paidAmountInr);
+        response.setPendingAmount(pendingAmountInr);
         return response;
     }
 
@@ -393,6 +440,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaymentMethod(req.getPaymentMethod() != null ? req.getPaymentMethod() : "BANK_TRANSFER");
         invoice.setPaidDate(req.getPaymentDate() != null ? req.getPaymentDate() : java.time.LocalDate.now());
         invoice.setUpdatedAt(LocalDateTime.now());
+        applyCurrencyAndConversionSnapshot(invoice, null);
         Invoice updatedInvoice = invoiceRepository.save(invoice);
 
         com.webliix.finance.enums.PaymentMethod pm = com.webliix.finance.enums.PaymentMethod.BANK_TRANSFER;
@@ -427,10 +475,12 @@ public class InvoiceServiceImpl implements InvoiceService {
                         ? customer.getContactPerson()
                         : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Client");
                 String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : customerName;
-                String currencyCode = (updatedInvoice.getProject() != null && updatedInvoice.getProject().getCurrency() != null && !updatedInvoice.getProject().getCurrency().isBlank())
-                        ? updatedInvoice.getProject().getCurrency()
-                        : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry());
-                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : ("EUR".equalsIgnoreCase(currencyCode) ? "€" : ("GBP".equalsIgnoreCase(currencyCode) ? "£" : "₹"));
+                String currencyCode = updatedInvoice.getCurrency() != null && !updatedInvoice.getCurrency().isBlank()
+                        ? updatedInvoice.getCurrency()
+                        : ((updatedInvoice.getProject() != null && updatedInvoice.getProject().getCurrency() != null && !updatedInvoice.getProject().getCurrency().isBlank())
+                            ? updatedInvoice.getProject().getCurrency()
+                            : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry()));
+                String currencySym = com.webliix.finance.service.CurrencyConversionService.currencySymbol(currencyCode);
 
                 java.util.Map<String, String> vars = new java.util.HashMap<>();
                 vars.put("CLIENT_NAME", customerName);
@@ -458,5 +508,45 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
 
         return InvoiceMapper.toResponse(updatedInvoice);
+    }
+
+    private String resolveEffectiveCurrency(Invoice invoice, String requestedCurrency) {
+        if (requestedCurrency != null && !requestedCurrency.isBlank()) {
+            return requestedCurrency.trim().toUpperCase();
+        }
+        if (invoice.getCurrency() != null && !invoice.getCurrency().isBlank()) {
+            return invoice.getCurrency().trim().toUpperCase();
+        }
+        if (invoice.getProject() != null && invoice.getProject().getCurrency() != null && !invoice.getProject().getCurrency().isBlank()) {
+            return invoice.getProject().getCurrency().trim().toUpperCase();
+        }
+        if (invoice.getCustomer() != null) {
+            return com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    invoice.getCustomer().getPreferredCurrency(),
+                    invoice.getCustomer().getCountry()
+            );
+        }
+        return "INR";
+    }
+
+    private void applyCurrencyAndConversionSnapshot(Invoice invoice, String requestedCurrency) {
+        String code = resolveEffectiveCurrency(invoice, requestedCurrency);
+        invoice.setCurrency(code);
+
+        if (invoice.getExchangeRateToInr() == null || invoice.getExchangeRateToInr().compareTo(BigDecimal.ZERO) <= 0) {
+            var rateRes = currencyConversionService.resolveRateToInr(code);
+            invoice.setExchangeRateToInr(rateRes.rateToInr());
+            invoice.setExchangeRateDate(rateRes.rateDate());
+            invoice.setExchangeRateSource(rateRes.source());
+        }
+
+        BigDecimal rate = invoice.getExchangeRateToInr();
+        BigDecimal total = invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO;
+        BigDecimal paid = invoice.getPaidAmount() != null ? invoice.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal pending = invoice.getPendingAmount() != null ? invoice.getPendingAmount() : total.subtract(paid).max(BigDecimal.ZERO);
+
+        invoice.setInrTotalAmount(currencyConversionService.convertToInr(total, code, rate));
+        invoice.setInrPaidAmount(currencyConversionService.convertToInr(paid, code, rate));
+        invoice.setInrPendingAmount(currencyConversionService.convertToInr(pending, code, rate));
     }
 }

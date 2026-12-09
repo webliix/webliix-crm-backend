@@ -13,6 +13,7 @@ public class QuotationMapper {
 
     public static Quotation toEntity(CreateQuotationRequest req) {
         Quotation q = Quotation.builder()
+                .currency(req.getCurrency() != null && !req.getCurrency().isBlank() ? req.getCurrency().trim().toUpperCase() : null)
                 .issueDate(req.getIssueDate())
                 .validTill(req.getValidTill())
                 .taxAmount(req.getTaxAmount())
@@ -54,7 +55,20 @@ public class QuotationMapper {
         res.setId(q.getId());
         res.setQuotationNumber(q.getQuotationNumber());
         res.setCustomerId(q.getCustomer()==null?null:q.getCustomer().getId());
+        res.setCustomerName(q.getCustomer()==null?null:q.getCustomer().getContactPerson());
+        res.setCustomerCompanyName(q.getCustomer()==null?null:q.getCustomer().getCompanyName());
         res.setProjectId(q.getProject()==null?null:q.getProject().getId());
+        res.setProjectName(q.getProject()==null?null:q.getProject().getProjectName());
+        String resolvedCurrency = q.getCurrency();
+        if ((resolvedCurrency == null || resolvedCurrency.isBlank()) && q.getProject() != null) {
+            resolvedCurrency = q.getProject().getCurrency();
+        }
+        if ((resolvedCurrency == null || resolvedCurrency.isBlank()) && q.getCustomer() != null) {
+            resolvedCurrency = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    q.getCustomer().getPreferredCurrency(), q.getCustomer().getCountry());
+        }
+        res.setCurrency(resolvedCurrency != null && !resolvedCurrency.isBlank() ? resolvedCurrency.trim().toUpperCase() : "INR");
+        res.setExchangeRateToInr(q.getExchangeRateToInr());
         res.setIssueDate(q.getIssueDate());
         res.setValidTill(q.getValidTill());
         res.setSubtotal(q.getSubtotal());

@@ -7,6 +7,15 @@ import com.webliix.audit.service.AuditService;
 import com.webliix.crm.customer.dto.CreateCustomerRequest;
 import com.webliix.crm.customer.dto.CustomerResponse;
 import com.webliix.crm.customer.service.CustomerService;
+import com.webliix.crm.lead.dto.PublicLeadRequest;
+import com.webliix.crm.lead.repository.LeadRepository;
+import com.webliix.crm.lead.service.LeadService;
+import com.webliix.finance.dto.CreateInvoiceItemRequest;
+import com.webliix.finance.dto.CreateInvoiceRequest;
+import com.webliix.finance.dto.InvoiceTemplateConfigDto;
+import com.webliix.finance.service.InvoiceService;
+import com.webliix.finance.service.InvoiceTemplateService;
+import com.webliix.finance.service.RevenueStatisticsService;
 import com.webliix.notifications.dto.CreateNotificationRequest;
 import com.webliix.notifications.enums.NotificationChannel;
 import com.webliix.notifications.scheduler.InvoiceReminderScheduler;
@@ -60,6 +69,11 @@ public class PlatformFixesVerificationTest {
     @Autowired private AuthService authService;
     @Autowired private NotificationService notificationService;
     @Autowired private FilterRegistrationBean<?> auditHttpFilterRegistration;
+    @Autowired private LeadService leadService;
+    @Autowired private LeadRepository leadRepository;
+    @Autowired private InvoiceService invoiceService;
+    @Autowired private InvoiceTemplateService invoiceTemplateService;
+    @Autowired private RevenueStatisticsService revenueStatisticsService;
 
     @Test
     @DisplayName("General settings upsert supports editing and replacing existing keys cleanly")
@@ -212,5 +226,104 @@ public class PlatformFixesVerificationTest {
         notificationService.markAllAsReadForUser(empAuth);
         var unreadAfter = notificationService.getUnreadNotificationsForUser(empAuth);
         assertFalse(unreadAfter.stream().anyMatch(n -> "Test Unread Staff Alert".equals(n.getTitle())));
+    }
+
+    @Test
+    @DisplayName("Public lead stores full untruncated inquiry message and moves attribution into notes")
+    public void testPublicLeadPreservesFullMessage() {
+        String longMessage = "Hello Webliix team, ".repeat(25) + "End of detailed project requirements.";
+        var req = PublicLeadRequest.builder()
+                .name("Elena Rostova")
+                .email("elena.rostova@example.com")
+                .companyName("Rostova Studio")
+                .phone("+1 415 555 0199")
+                .serviceRequested("Custom Web App")
+                .source("CONTACT_PAGE")
+                .page("/contact")
+                .requirements(longMessage)
+                .build();
+
+        var savedResp = leadService.createPublicLead(req);
+        var entity = leadRepository.findById(savedResp.getLeadId()).orElseThrow();
+        assertEquals(longMessage.trim(), entity.getRequirements());
+        assertNotNull(entity.getNotes());
+        assertTrue(entity.getNotes().contains("Custom Web App"));
+    }
+
+    @Test
+    @DisplayName("EmailTemplateRenderer unifies width to 600px and strips legacy embedded headers and footers")
+    public void testEmailLayoutSingleHeaderAndFooterUniformWidth() {
+        String legacyDoc = """
+            <!DOCTYPE html>
+            <html><body>
+            <table role="presentation" width="100%"><tr><td align="center">
+            <table role="presentation" width="100%" style="max-width: 520px;">
+                <!-- Header -->
+                <tr><td><h1>Old Legacy Header</h1></td></tr>
+                <tr><td><div class="body-content">Hello World</div></td></tr>
+                <!-- Footer -->
+                <tr><td><p>Old Legacy Footer</p></td></tr>
+            </table>
+            </td></tr></table>
+            </body></html>
+            """;
+
+        String out = EmailTemplateRenderer.applyLayout(
+                legacyDoc,
+                "<div>New Brand Header</div>",
+                "<div>New Brand Footer</div>"
+        );
+        assertFalse(out.contains("Old Legacy Header"));
+        assertFalse(out.contains("Old Legacy Footer"));
+        assertTrue(out.contains("New Brand Header"));
+        assertTrue(out.contains("New Brand Footer"));
+        assertTrue(out.contains("Hello World"));
+        assertTrue(out.contains("max-width: 600px"));
+    }
+
+    @Test
+    @DisplayName("USD invoices keep USD face value while CRM INR statistics convert to INR cleanly")
+    public void testMultiCurrencyInvoiceAndConsolidatedInrReporting() {
+        CreateCustomerRequest custReq = new CreateCustomerRequest();
+        custReq.setCompanyName("Pacific Commerce Inc");
+        custReq.setContactPerson("Liam Mercer");
+        custReq.setEmail("liam.pacific@example.com");
+        custReq.setCountry("United States");
+        custReq.setPreferredCurrency("USD");
+        custReq.setTimezone("America/New_York");
+        CustomerResponse cust = customerService.createCustomer(custReq);
+
+        var item = new CreateInvoiceItemRequest();
+        item.setItemName("Enterprise Portal Setup");
+        item.setQuantity(1);
+        item.setUnitPrice(new java.math.BigDecimal("100.00"));
+
+        var invReq = new CreateInvoiceRequest();
+        invReq.setCustomerId(cust.getId());
+        invReq.setCurrency("USD");
+        invReq.setItems(List.of(item));
+
+        var created = invoiceService.createInvoice(invReq);
+        assertEquals("USD", created.getCurrency());
+        assertEquals(0, new java.math.BigDecimal("100.00").compareTo(created.getTotalAmount()));
+        assertNotNull(created.getExchangeRateToInr());
+        assertTrue(created.getExchangeRateToInr().compareTo(new java.math.BigDecimal("10")) > 0);
+        assertTrue(created.getInrTotalAmount().compareTo(new java.math.BigDecimal("1000")) > 0);
+
+        var rev = revenueStatisticsService.getRevenueStatistics();
+        assertTrue(rev.getTotalRevenue().compareTo(new java.math.BigDecimal("1000")) > 0);
+    }
+
+    @Test
+    @DisplayName("Invoice document template settings save and reset cleanly")
+    public void testInvoiceDocumentTemplatePersistence() {
+        InvoiceTemplateConfigDto cfg = invoiceTemplateService.getTemplateConfig();
+        assertNotNull(cfg.getCompanyName());
+        cfg.setSignatoryName("Custom Finance Director");
+        InvoiceTemplateConfigDto saved = invoiceTemplateService.updateTemplateConfig(cfg);
+        assertEquals("Custom Finance Director", saved.getSignatoryName());
+
+        InvoiceTemplateConfigDto reset = invoiceTemplateService.resetTemplateConfig();
+        assertTrue(reset.getSignatoryName().contains("Webliix Hub"));
     }
 }

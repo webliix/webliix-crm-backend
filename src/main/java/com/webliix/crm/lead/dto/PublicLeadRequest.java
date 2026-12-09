@@ -35,6 +35,11 @@ public class PublicLeadRequest {
     // Anti-spam honeypot trap field (should remain empty for real users)
     private String honeypot;
 
+    // Anti-bot timing & lightweight verification fields
+    private Long submissionTimestamp;
+    private String humanCheckAnswer;
+    private String humanCheckExpected;
+
     // Attribution Data
     private String source;
     private String page;

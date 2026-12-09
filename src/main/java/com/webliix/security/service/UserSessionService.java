@@ -145,6 +145,18 @@ public class UserSessionService {
         return count;
     }
 
+    @Transactional
+    public void revokeSessionBySessionId(Long userId, String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        sessionRepository.findBySessionId(sessionId).ifPresent(session -> {
+            if (userId == null || session.getUserId().equals(userId)) {
+                session.setRevoked(true);
+                session.setRevokedAt(LocalDateTime.now());
+                sessionRepository.save(session);
+            }
+        });
+    }
+
     @Transactional(readOnly = true)
     public List<LoginActivityResponse> getRecentLoginActivity(Long userId) {
         List<AuditLog> logs = auditLogRepository.findTop25ByUserIdAndActionOrderByCreatedAtDesc(userId, AuditAction.LOGIN);

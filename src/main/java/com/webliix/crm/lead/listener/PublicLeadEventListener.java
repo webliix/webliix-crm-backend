@@ -32,13 +32,15 @@ public class PublicLeadEventListener {
                 String name = event.getContactPerson() != null && !event.getContactPerson().isBlank() ? event.getContactPerson() : "Valued Customer";
                 String service = event.getServiceRequested() != null && !event.getServiceRequested().isBlank() ? event.getServiceRequested() : "General Consultation";
                 String company = event.getCompanyName() != null && !event.getCompanyName().isBlank() ? event.getCompanyName() : "Individual / Startup";
-                String requirements = event.getRequirements() != null && !event.getRequirements().isBlank() ? event.getRequirements() : "N/A";
+                String rawRequirements = event.getRequirements() != null && !event.getRequirements().isBlank() ? event.getRequirements() : "N/A";
+                String formattedRequirements = com.webliix.notifications.service.EmailTemplateRenderer.toEmailBodyHtml(rawRequirements);
 
                 java.util.Map<String, String> vars = new java.util.HashMap<>();
                 vars.put("NAME", name);
                 vars.put("SERVICE", service);
                 vars.put("COMPANY", company);
-                vars.put("REQUIREMENTS", requirements);
+                vars.put("REQUIREMENTS", formattedRequirements);
+                vars.put("MESSAGE", formattedRequirements);
                 vars.put("INQUIRY_DATE", java.time.LocalDate.now().toString());
 
                 emailService.sendTemplatedEmail("lead-inquiry-acknowledgment", event.getEmail(), vars);

@@ -5,8 +5,10 @@ import com.webliix.portal.dto.PortalAuthResponse;
 import com.webliix.portal.entity.PortalUser;
 import com.webliix.portal.repository.PortalUserRepository;
 import com.webliix.portal.service.PortalAuthService;
+import com.webliix.security.dto.ForgotPasswordRequest;
 import com.webliix.security.jwt.JwtService;
 import com.webliix.security.model.WebliixPrincipal;
+import com.webliix.security.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,7 +16,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +24,7 @@ public class PortalAuthServiceImpl implements PortalAuthService {
     private final PortalUserRepository portalUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuthService authService;
 
     @Override
     public PortalAuthResponse login(PortalAuthRequest request) {
@@ -56,14 +58,15 @@ public class PortalAuthServiceImpl implements PortalAuthService {
 
     @Override
     public void forgotPassword(String email) {
-        portalUserRepository.findByEmail(email).ifPresent(user -> {
-            String resetToken = UUID.randomUUID().toString();
-            // Stored or logged for secure recovery
-        });
+        ForgotPasswordRequest req = ForgotPasswordRequest.builder()
+                .email(email)
+                .portal("CLIENT")
+                .build();
+        authService.forgotPassword(req);
     }
 
     @Override
     public void resetPassword(String token, String newPassword) {
-        throw new UnsupportedOperationException("Reset via token not implemented. Use admin portal to reset password.");
+        throw new IllegalArgumentException("Please use /api/v1/auth/reset-password with your registered email and reset token.");
     }
 }

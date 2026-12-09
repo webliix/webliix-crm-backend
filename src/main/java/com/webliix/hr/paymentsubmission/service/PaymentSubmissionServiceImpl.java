@@ -85,10 +85,12 @@ public class PaymentSubmissionServiceImpl implements PaymentSubmissionService {
         if (request.getProjectId() != null) {
             project = projectRepository.findById(request.getProjectId())
                     .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + request.getProjectId()));
-            // Validate that the employee is a member of this project
+            // Validate that the employee is a member of this project (supports assignment by userId or employeeId)
+            Long empId = employee.getId();
+            Long usrId = employee.getUser() != null ? employee.getUser().getId() : null;
             boolean isMember = projectMemberRepository.findByProjectId(project.getId())
                     .stream()
-                    .anyMatch(m -> m.getUserId() != null && m.getUserId().equals(employee.getUser().getId()));
+                    .anyMatch(m -> m.getUserId() != null && (m.getUserId().equals(usrId) || m.getUserId().equals(empId)));
             if (!isMember) {
                 throw new AccessDeniedException("You are not assigned to project: " + project.getProjectName());
             }
@@ -229,10 +231,22 @@ public class PaymentSubmissionServiceImpl implements PaymentSubmissionService {
                         .map(i -> com.webliix.finance.util.InvoiceNumberGenerator.next(i.getInvoiceNumber()))
                         .orElse(prefix + "000001");
 
+                String invCurrency = submission.getCurrency();
+                if ((invCurrency == null || invCurrency.isBlank()) && submission.getProject() != null) {
+                    invCurrency = submission.getProject().getCurrency();
+                }
+                if ((invCurrency == null || invCurrency.isBlank()) && customer != null) {
+                    invCurrency = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                            customer.getPreferredCurrency(), customer.getCountry());
+                }
+                if (invCurrency == null || invCurrency.isBlank()) invCurrency = "INR";
+                invCurrency = invCurrency.trim().toUpperCase();
+
                 Invoice newInvoice = Invoice.builder()
                         .invoiceNumber(invoiceNumber)
                         .customer(customer)
                         .project(submission.getProject())
+                        .currency(invCurrency)
                         .issueDate(submission.getPaymentDate() != null ? submission.getPaymentDate() : LocalDate.now())
                         .dueDate(submission.getPaymentDate() != null ? submission.getPaymentDate() : LocalDate.now())
                         .subtotal(submission.getAmount())

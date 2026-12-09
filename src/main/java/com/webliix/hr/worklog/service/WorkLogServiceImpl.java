@@ -79,10 +79,12 @@ public class WorkLogServiceImpl implements WorkLogService {
             project = projectRepository.findById(request.getProjectId())
                     .orElseThrow(() -> new ResourceNotFoundException("Project not found: " + request.getProjectId()));
 
-            // Verify employee is assigned to this project
+            // Verify employee is assigned to this project (supports assignment by userId or employeeId)
+            Long empId = employee.getId();
+            Long usrId = employee.getUser() != null ? employee.getUser().getId() : null;
             boolean isMember = projectMemberRepository.findByProjectId(project.getId())
                     .stream()
-                    .anyMatch(m -> m.getUserId() != null && m.getUserId().equals(employee.getUser().getId()));
+                    .anyMatch(m -> m.getUserId() != null && (m.getUserId().equals(usrId) || m.getUserId().equals(empId)));
             if (!isMember) {
                 throw new AccessDeniedException("You are not assigned to project: " + project.getProjectName());
             }
@@ -159,9 +161,11 @@ public class WorkLogServiceImpl implements WorkLogService {
                     .orElseThrow(() -> new ResourceNotFoundException("Project not found: " + request.getProjectId()));
             if (!isStaff) {
                 Employee employee = resolveEmployeeFromAuth(auth);
+                Long empId = employee.getId();
+                Long usrId = employee.getUser() != null ? employee.getUser().getId() : null;
                 boolean isMember = projectMemberRepository.findByProjectId(project.getId())
                         .stream()
-                        .anyMatch(m -> m.getUserId() != null && m.getUserId().equals(employee.getUser().getId()));
+                        .anyMatch(m -> m.getUserId() != null && (m.getUserId().equals(usrId) || m.getUserId().equals(empId)));
                 if (!isMember) {
                     throw new AccessDeniedException("You are not assigned to project: " + project.getProjectName());
                 }

@@ -3,9 +3,12 @@ package com.webliix.finance.controller;
 import com.webliix.finance.dto.CreateInvoiceRequest;
 import com.webliix.finance.dto.InvoiceDashboardResponse;
 import com.webliix.finance.dto.InvoiceResponse;
+import com.webliix.finance.dto.InvoiceTemplateConfigDto;
 import com.webliix.finance.payment.entity.Payment;
 import com.webliix.finance.payment.repository.PaymentRepository;
+import com.webliix.finance.service.CurrencyConversionService;
 import com.webliix.finance.service.InvoiceService;
+import com.webliix.finance.service.InvoiceTemplateService;
 import com.webliix.security.annotation.RequirePermission;
 import com.webliix.shared.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/invoices")
@@ -24,6 +29,8 @@ public class InvoiceController {
 
     private final InvoiceService invoiceService;
     private final PaymentRepository paymentRepository;
+    private final InvoiceTemplateService invoiceTemplateService;
+    private final CurrencyConversionService currencyConversionService;
 
     @PostMapping
     @RequirePermission("INVOICES_CREATE")
@@ -103,6 +110,71 @@ public class InvoiceController {
                 .success(true)
                 .message("Payments fetched")
                 .data(payments)
+                .build());
+    }
+
+    @GetMapping("/template")
+    @RequirePermission(anyOf = {"INVOICES_VIEW", "SETTINGS_MANAGE", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<InvoiceTemplateConfigDto>> getInvoiceTemplate() {
+        return ResponseEntity.ok(ApiResponse.<InvoiceTemplateConfigDto>builder()
+                .success(true)
+                .message("Invoice template configuration fetched")
+                .data(invoiceTemplateService.getTemplateConfig())
+                .build());
+    }
+
+    @PutMapping("/template")
+    @RequirePermission(anyOf = {"SETTINGS_MANAGE", "INVOICES_EDIT"})
+    public ResponseEntity<ApiResponse<InvoiceTemplateConfigDto>> updateInvoiceTemplate(
+            @RequestBody InvoiceTemplateConfigDto request) {
+        return ResponseEntity.ok(ApiResponse.<InvoiceTemplateConfigDto>builder()
+                .success(true)
+                .message("Invoice template saved successfully")
+                .data(invoiceTemplateService.updateTemplateConfig(request))
+                .build());
+    }
+
+    @PostMapping("/template/reset")
+    @RequirePermission(anyOf = {"SETTINGS_MANAGE", "INVOICES_EDIT"})
+    public ResponseEntity<ApiResponse<InvoiceTemplateConfigDto>> resetInvoiceTemplate() {
+        return ResponseEntity.ok(ApiResponse.<InvoiceTemplateConfigDto>builder()
+                .success(true)
+                .message("Invoice template reset to default")
+                .data(invoiceTemplateService.resetTemplateConfig())
+                .build());
+    }
+
+    @GetMapping("/exchange-rates")
+    @RequirePermission(anyOf = {"INVOICES_VIEW", "SETTINGS_MANAGE", "REPORTS_FINANCE_VIEW"})
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getExchangeRates() {
+        return ResponseEntity.ok(ApiResponse.<Map<String, Object>>builder()
+                .success(true)
+                .message("FX exchange rates snapshot fetched")
+                .data(currencyConversionService.getExchangeRatesSnapshot())
+                .build());
+    }
+
+    @PutMapping("/exchange-rates")
+    @RequirePermission(anyOf = {"SETTINGS_MANAGE", "INVOICES_EDIT"})
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateExchangeRates(
+            @RequestBody Map<String, Object> body) {
+        Map<String, BigDecimal> parsedRates = new java.util.LinkedHashMap<>();
+        Boolean autoFetch = body.get("autoFetchEnabled") != null ? Boolean.valueOf(String.valueOf(body.get("autoFetchEnabled"))) : null;
+        Object ratesObj = body.get("ratesToInr");
+        if (ratesObj instanceof Map<?, ?> rawMap) {
+            for (Map.Entry<?, ?> e : rawMap.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) {
+                    try {
+                        parsedRates.put(String.valueOf(e.getKey()), new BigDecimal(String.valueOf(e.getValue())));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        return ResponseEntity.ok(ApiResponse.<Map<String, Object>>builder()
+                .success(true)
+                .message("FX exchange rates updated")
+                .data(currencyConversionService.updateExchangeRates(parsedRates, autoFetch))
                 .build());
     }
 }

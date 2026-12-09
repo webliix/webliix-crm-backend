@@ -74,36 +74,69 @@ public class LeadServiceImpl implements LeadService {
             companyName = companyName.substring(0, 250);
         }
 
-        StringBuilder reqBuilder = new StringBuilder();
+        String fullMessage = (request.getRequirements() != null && !request.getRequirements().isBlank())
+                ? sanitize(request.getRequirements())
+                : (request.getServiceRequested() != null && !request.getServiceRequested().isBlank()
+                    ? "Inquiry regarding " + sanitize(request.getServiceRequested())
+                    : "Project consultation inquiry");
+
+        StringBuilder metaBuilder = new StringBuilder();
         if (request.getServiceRequested() != null && !request.getServiceRequested().isBlank()) {
-            reqBuilder.append("[Service: ").append(sanitize(request.getServiceRequested())).append("] ");
+            metaBuilder.append("Service: ").append(sanitize(request.getServiceRequested()));
         }
         if (request.getSource() != null && !request.getSource().isBlank()) {
-            reqBuilder.append("[Source: ").append(sanitize(request.getSource())).append("] ");
+            if (metaBuilder.length() > 0) metaBuilder.append(" | ");
+            metaBuilder.append("Form: ").append(sanitize(request.getSource()));
         }
         if (request.getPage() != null && !request.getPage().isBlank()) {
-            reqBuilder.append("[Page: ").append(sanitize(request.getPage())).append("] ");
+            if (metaBuilder.length() > 0) metaBuilder.append(" | ");
+            metaBuilder.append("Page: ").append(sanitize(request.getPage()));
         }
         if (request.getUtmSource() != null && !request.getUtmSource().isBlank()) {
-            reqBuilder.append("[UTM Source: ").append(sanitize(request.getUtmSource())).append("] ");
+            if (metaBuilder.length() > 0) metaBuilder.append(" | ");
+            metaBuilder.append("UTM Source: ").append(sanitize(request.getUtmSource()));
         }
         if (request.getUtmCampaign() != null && !request.getUtmCampaign().isBlank()) {
-            reqBuilder.append("[UTM Campaign: ").append(sanitize(request.getUtmCampaign())).append("] ");
+            if (metaBuilder.length() > 0) metaBuilder.append(" | ");
+            metaBuilder.append("UTM Campaign: ").append(sanitize(request.getUtmCampaign()));
         }
-        if (request.getRequirements() != null && !request.getRequirements().isBlank()) {
-            reqBuilder.append(sanitize(request.getRequirements()));
+        if (request.getReferrer() != null && !request.getReferrer().isBlank()) {
+            if (metaBuilder.length() > 0) metaBuilder.append(" | ");
+            metaBuilder.append("Referrer: ").append(sanitize(request.getReferrer()));
         }
+        String attributionNotes = metaBuilder.toString().trim();
 
-        String fullRequirements = reqBuilder.toString().trim();
+        LeadSource resolvedSource = LeadSource.WEBSITE;
+        if (request.getSource() != null && !request.getSource().isBlank()) {
+            String srcUpper = request.getSource().trim().toUpperCase();
+            if (srcUpper.contains("VEYTABLE")) {
+                resolvedSource = LeadSource.VEYTABLE;
+            } else if (srcUpper.contains("WHATSAPP")) {
+                resolvedSource = LeadSource.WHATSAPP;
+            } else if (srcUpper.contains("FACEBOOK")) {
+                resolvedSource = LeadSource.FACEBOOK;
+            } else if (srcUpper.contains("INSTAGRAM")) {
+                resolvedSource = LeadSource.INSTAGRAM;
+            } else if (srcUpper.contains("REFERRAL")) {
+                resolvedSource = LeadSource.REFERRAL;
+            } else {
+                try {
+                    resolvedSource = LeadSource.valueOf(srcUpper);
+                } catch (IllegalArgumentException ignored) {
+                    resolvedSource = LeadSource.WEBSITE;
+                }
+            }
+        }
 
         Lead lead = Lead.builder()
                 .companyName(companyName)
                 .contactPerson(cleanName)
                 .email(cleanEmail)
                 .phone(cleanPhone)
-                .requirements(fullRequirements)
+                .requirements(fullMessage)
+                .notes(attributionNotes.isBlank() ? null : attributionNotes)
                 .estimatedValue(request.getEstimatedBudget())
-                .source(LeadSource.WEBSITE)
+                .source(resolvedSource)
                 .status(LeadStatus.NEW)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
@@ -115,8 +148,9 @@ public class LeadServiceImpl implements LeadService {
         String rawPhone = cleanPhone != null ? cleanPhone.replaceAll("[^0-9]", "") : "";
         String whatsappUrl = null;
         if (!rawPhone.isEmpty()) {
+            String previewReq = fullMessage.length() > 300 ? fullMessage.substring(0, 297) + "..." : fullMessage;
             String greetingText = URLEncoder.encode(
-                    "Hello " + cleanName + ", thank you for reaching out to Webliix! We received your inquiry: \"" + fullRequirements + "\". Our team will be happy to assist you.",
+                    "Hello " + cleanName + ", thank you for reaching out to Webliix! We received your inquiry: \"" + previewReq + "\". Our team will be happy to assist you.",
                     StandardCharsets.UTF_8
             );
             whatsappUrl = "https://wa.me/" + rawPhone + "?text=" + greetingText;
@@ -130,7 +164,7 @@ public class LeadServiceImpl implements LeadService {
                 saved.getCompanyName(),
                 saved.getEmail(),
                 saved.getPhone(),
-                saved.getRequirements(),
+                fullMessage,
                 request.getServiceRequested(),
                 saved.getEstimatedValue(),
                 request.getSource(),

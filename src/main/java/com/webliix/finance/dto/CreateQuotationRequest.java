@@ -11,6 +11,7 @@ import java.util.List;
 public class CreateQuotationRequest {
     private Long customerId;
     private Long projectId;
+    private String currency;
     private LocalDate issueDate;
     private LocalDate validTill;
     private List<CreateQuotationItemRequest> items;

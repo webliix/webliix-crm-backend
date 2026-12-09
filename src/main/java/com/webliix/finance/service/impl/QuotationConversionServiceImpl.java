@@ -22,6 +22,7 @@ public class QuotationConversionServiceImpl implements InvoiceConversionService 
 
     private final QuotationRepository quotationRepository;
     private final InvoiceRepository invoiceRepository;
+    private final com.webliix.finance.service.CurrencyConversionService currencyConversionService;
 
     @Override
     public Invoice convertToInvoice(Long quotationId) {
@@ -35,9 +36,30 @@ public class QuotationConversionServiceImpl implements InvoiceConversionService 
             throw new IllegalStateException("Quotation has already been converted");
         }
 
+        String currencyCode = quotation.getCurrency();
+        if ((currencyCode == null || currencyCode.isBlank()) && quotation.getProject() != null) {
+            currencyCode = quotation.getProject().getCurrency();
+        }
+        if ((currencyCode == null || currencyCode.isBlank()) && quotation.getCustomer() != null) {
+            currencyCode = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    quotation.getCustomer().getPreferredCurrency(), quotation.getCustomer().getCountry());
+        }
+        currencyCode = com.webliix.finance.service.CurrencyConversionService.normalizeCurrencyCode(currencyCode);
+        var rateRes = currencyConversionService.resolveRateToInr(currencyCode);
+        java.math.BigDecimal rate = quotation.getExchangeRateToInr() != null && quotation.getExchangeRateToInr().compareTo(java.math.BigDecimal.ZERO) > 0
+                ? quotation.getExchangeRateToInr()
+                : rateRes.rateToInr();
+
         Invoice invoice = Invoice.builder()
                 .customer(quotation.getCustomer())
                 .project(quotation.getProject())
+                .currency(currencyCode)
+                .exchangeRateToInr(rate)
+                .exchangeRateDate(rateRes.rateDate())
+                .exchangeRateSource(rateRes.source())
+                .inrTotalAmount(currencyConversionService.convertToInr(quotation.getTotalAmount(), currencyCode, rate))
+                .inrPaidAmount(java.math.BigDecimal.ZERO)
+                .inrPendingAmount(currencyConversionService.convertToInr(quotation.getTotalAmount(), currencyCode, rate))
                 .issueDate(quotation.getIssueDate())
                 .dueDate(quotation.getValidTill())
                 .subtotal(quotation.getSubtotal())

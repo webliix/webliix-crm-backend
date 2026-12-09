@@ -35,6 +35,12 @@ public class Quotation {
     @JoinColumn(name = "project_id")
     private Project project;
 
+    @Column(length = 10)
+    private String currency;
+
+    @Column(name = "exchange_rate_to_inr", precision = 19, scale = 6)
+    private BigDecimal exchangeRateToInr;
+
     @Column(name = "issue_date")
     private LocalDate issueDate;
 

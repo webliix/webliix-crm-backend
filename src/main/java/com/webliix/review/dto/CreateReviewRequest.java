@@ -40,4 +40,8 @@ public class CreateReviewRequest {
     private Boolean approved;
 
     private Boolean featured;
+
+    // Anti-spam bot fields
+    private String honeypot;
+    private Long submissionTimestamp;
 }

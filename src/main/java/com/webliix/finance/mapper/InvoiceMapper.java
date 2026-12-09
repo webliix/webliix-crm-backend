@@ -15,6 +15,7 @@ public class InvoiceMapper {
 
     public static Invoice toEntity(CreateInvoiceRequest req) {
         Invoice invoice = Invoice.builder()
+                .currency(req.getCurrency() != null && !req.getCurrency().isBlank() ? req.getCurrency().trim().toUpperCase() : null)
                 .issueDate(req.getIssueDate())
                 .dueDate(req.getDueDate())
                 .taxAmount(req.getTaxAmount())
@@ -64,13 +65,31 @@ public class InvoiceMapper {
             res.setCustomerId(invoice.getCustomer().getId());
             res.setCustomerName(invoice.getCustomer().getContactPerson());
             res.setCustomerCompanyName(invoice.getCustomer().getCompanyName());
+            res.setCustomerEmail(invoice.getCustomer().getEmail());
+            res.setCustomerPhone(invoice.getCustomer().getPhone());
+            StringBuilder addr = new StringBuilder();
+            if (invoice.getCustomer().getAddress() != null && !invoice.getCustomer().getAddress().isBlank()) addr.append(invoice.getCustomer().getAddress());
+            if (invoice.getCustomer().getCity() != null && !invoice.getCustomer().getCity().isBlank()) addr.append(addr.length() > 0 ? ", " : "").append(invoice.getCustomer().getCity());
+            if (invoice.getCustomer().getState() != null && !invoice.getCustomer().getState().isBlank()) addr.append(addr.length() > 0 ? ", " : "").append(invoice.getCustomer().getState());
+            if (invoice.getCustomer().getCountry() != null && !invoice.getCustomer().getCountry().isBlank()) addr.append(addr.length() > 0 ? ", " : "").append(invoice.getCustomer().getCountry());
+            res.setCustomerAddress(addr.toString());
+            res.setCustomerGstNumber(invoice.getCustomer().getGstNumber());
+            res.setCustomerCountry(invoice.getCustomer().getCountry());
         }
-        String resolvedCurrency = null;
+        String resolvedCurrency = invoice.getCurrency();
         if (invoice.getProject() != null) {
             res.setProjectId(invoice.getProject().getId());
             res.setProjectName(invoice.getProject().getProjectName());
             res.setProjectCode(invoice.getProject().getProjectCode());
-            resolvedCurrency = invoice.getProject().getCurrency();
+            res.setProjectDescription(invoice.getProject().getDescription());
+            res.setProjectStatus(invoice.getProject().getStatus() != null ? invoice.getProject().getStatus().name() : null);
+            res.setProjectBillingType(invoice.getProject().getBillingType());
+            res.setProjectBudget(invoice.getProject().getBudget());
+            res.setProjectStartDate(invoice.getProject().getStartDate());
+            res.setProjectExpectedEndDate(invoice.getProject().getExpectedEndDate());
+            if (resolvedCurrency == null || resolvedCurrency.isBlank()) {
+                resolvedCurrency = invoice.getProject().getCurrency();
+            }
         }
         if ((resolvedCurrency == null || resolvedCurrency.isBlank()) && invoice.getCustomer() != null) {
             resolvedCurrency = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
@@ -78,7 +97,18 @@ public class InvoiceMapper {
                     invoice.getCustomer().getCountry()
             );
         }
-        res.setCurrency(resolvedCurrency != null && !resolvedCurrency.isBlank() ? resolvedCurrency.trim().toUpperCase() : "INR");
+        String finalCurrency = (resolvedCurrency != null && !resolvedCurrency.isBlank()) ? resolvedCurrency.trim().toUpperCase() : "INR";
+        res.setCurrency(finalCurrency);
+        BigDecimal rate = invoice.getExchangeRateToInr();
+        if (rate == null) {
+            rate = "INR".equals(finalCurrency) ? BigDecimal.ONE : null;
+        }
+        res.setExchangeRateToInr(rate);
+        res.setInrTotalAmount(invoice.getInrTotalAmount());
+        res.setInrPaidAmount(invoice.getInrPaidAmount());
+        res.setInrPendingAmount(invoice.getInrPendingAmount());
+        res.setExchangeRateDate(invoice.getExchangeRateDate());
+        res.setExchangeRateSource(invoice.getExchangeRateSource());
         res.setIssueDate(invoice.getIssueDate());
         res.setDueDate(invoice.getDueDate());
         res.setSubtotal(invoice.getSubtotal());

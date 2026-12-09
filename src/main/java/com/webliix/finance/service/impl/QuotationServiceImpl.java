@@ -26,6 +26,7 @@ public class QuotationServiceImpl implements QuotationService {
     private final QuotationRepository quotationRepository;
     private final CustomerRepository customerRepository;
     private final ProjectRepository projectRepository;
+    private final com.webliix.finance.service.CurrencyConversionService currencyConversionService;
 
     @Override
     public QuotationResponse createQuotation(CreateQuotationRequest req) {
@@ -61,6 +62,7 @@ public class QuotationServiceImpl implements QuotationService {
         q.setQuotationNumber(prefix + next);
         q.setCreatedAt(LocalDateTime.now());
         q.setUpdatedAt(LocalDateTime.now());
+        applyCurrencySnapshot(q, req.getCurrency());
 
         var saved = quotationRepository.save(q);
         return QuotationMapper.toResponse(saved);
@@ -92,8 +94,23 @@ public class QuotationServiceImpl implements QuotationService {
         updated.setConverted(q.getConverted());
         updated.setConvertedAt(q.getConvertedAt());
         updated.setUpdatedAt(LocalDateTime.now());
+        applyCurrencySnapshot(updated, req.getCurrency() != null && !req.getCurrency().isBlank() ? req.getCurrency() : q.getCurrency());
         var saved = quotationRepository.save(updated);
         return QuotationMapper.toResponse(saved);
+    }
+
+    private void applyCurrencySnapshot(Quotation q, String requestedCurrency) {
+        String code = requestedCurrency;
+        if ((code == null || code.isBlank()) && q.getProject() != null) {
+            code = q.getProject().getCurrency();
+        }
+        if ((code == null || code.isBlank()) && q.getCustomer() != null) {
+            code = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    q.getCustomer().getPreferredCurrency(), q.getCustomer().getCountry());
+        }
+        code = com.webliix.finance.service.CurrencyConversionService.normalizeCurrencyCode(code);
+        q.setCurrency(code);
+        q.setExchangeRateToInr(currencyConversionService.resolveRateToInr(code).rateToInr());
     }
 
     @Override

@@ -13,7 +13,12 @@ public class QuotationResponse {
     private Long id;
     private String quotationNumber;
     private Long customerId;
+    private String customerName;
+    private String customerCompanyName;
     private Long projectId;
+    private String projectName;
+    private String currency;
+    private BigDecimal exchangeRateToInr;
     private LocalDate issueDate;
     private LocalDate validTill;
     private BigDecimal subtotal;

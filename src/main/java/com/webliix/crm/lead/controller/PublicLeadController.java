@@ -41,9 +41,9 @@ public class PublicLeadController {
             rateLimiterService.checkRateLimit("public-lead-email:" + request.getEmail().trim().toLowerCase(), 5, 900, "lead inquiry submission");
         }
 
-        // 2. Anti-Spam / Honeypot trap validation
-        if (request.getHoneypot() != null && !request.getHoneypot().isBlank()) {
-            log.warn("Spam bot submission blocked via honeypot field from IP: {}", clientIp);
+        // 2. Anti-Spam / Honeypot & Bot Defense Validation
+        if (isBotSubmission(request.getName(), request.getCompanyName(), request.getHoneypot(), request.getSubmissionTimestamp(),
+                request.getHumanCheckAnswer(), request.getHumanCheckExpected(), clientIp)) {
             PublicLeadResponse fakeResponse = PublicLeadResponse.builder()
                     .leadId(0L)
                     .contactPerson(request.getName())
@@ -143,6 +143,39 @@ public class PublicLeadController {
                 .message("Thank you for contacting Veytable! We have received your inquiry and sent a confirmation email.")
                 .data(response)
                 .build());
+    }
+
+    private boolean isBotSubmission(
+            String name,
+            String company,
+            String honeypot,
+            Long formLoadedAtMs,
+            String humanCheckAnswer,
+            String humanCheckExpected,
+            String clientIp) {
+        if (honeypot != null && !honeypot.isBlank()) {
+            log.warn("Spam bot submission blocked via honeypot field from IP: {}", clientIp);
+            return true;
+        }
+        if (formLoadedAtMs != null && formLoadedAtMs > 0) {
+            long elapsedMs = System.currentTimeMillis() - formLoadedAtMs;
+            if (elapsedMs >= 0 && elapsedMs < 1200) {
+                log.warn("Spam bot detected via fast submission ({} ms) from IP: {}", elapsedMs, clientIp);
+                return true;
+            }
+        }
+        if (humanCheckExpected != null && !humanCheckExpected.isBlank()) {
+            String ans = humanCheckAnswer != null ? humanCheckAnswer.trim() : "";
+            if (!ans.equalsIgnoreCase(humanCheckExpected.trim())) {
+                throw new IllegalArgumentException("Human verification answer is incorrect. Please check your answer and try again.");
+            }
+        }
+        String joinedIdentity = ((name != null ? name : "") + " " + (company != null ? company : "")).toLowerCase();
+        if (joinedIdentity.contains("http://") || joinedIdentity.contains("https://") || joinedIdentity.contains("www.")) {
+            log.warn("Spam bot detected via URL injection in identity fields from IP: {}", clientIp);
+            return true;
+        }
+        return false;
     }
 
     private String getClientIp(HttpServletRequest request) {

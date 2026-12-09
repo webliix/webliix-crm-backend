@@ -35,6 +35,27 @@ public class Invoice {
     @JoinColumn(name = "project_id")
     private Project project;
 
+    @Column(length = 10)
+    private String currency;
+
+    @Column(name = "exchange_rate_to_inr", precision = 19, scale = 6)
+    private BigDecimal exchangeRateToInr;
+
+    @Column(name = "inr_total_amount", precision = 19, scale = 2)
+    private BigDecimal inrTotalAmount;
+
+    @Column(name = "inr_paid_amount", precision = 19, scale = 2)
+    private BigDecimal inrPaidAmount;
+
+    @Column(name = "inr_pending_amount", precision = 19, scale = 2)
+    private BigDecimal inrPendingAmount;
+
+    @Column(name = "exchange_rate_date")
+    private LocalDate exchangeRateDate;
+
+    @Column(name = "exchange_rate_source", length = 100)
+    private String exchangeRateSource;
+
     @Column(name = "issue_date")
     private LocalDate issueDate;
 

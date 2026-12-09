@@ -19,4 +19,6 @@ public class NewsletterSubscribeRequest {
 
     private String name;
     private String sourcePage;
+    private String honeypot;
+    private Long submissionTimestamp;
 }

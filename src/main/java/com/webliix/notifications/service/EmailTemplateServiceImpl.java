@@ -58,9 +58,9 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
         ));
         DEFAULT_TEMPLATES.put("forgot-password-otp", new TemplateMeta(
                 "AUTOMATED",
-                "Webliix Hub - Password Reset Code",
-                "Sent when user requests account recovery code",
-                "{{NAME}}, {{EMAIL}}, {{OTP}}, {{EXPIRATION_MINUTES}}",
+                "Webliix Hub - Password Reset Verification & Recovery Link",
+                "Sent when user requests password reset (supports 6-digit OTP and direct click-to-reset link)",
+                "{{NAME}}, {{EMAIL}}, {{OTP}}, {{EXPIRATION_MINUTES}}, {{RESET_URL}}",
                 "noreply@webliix.com",
                 "Webliix Security"
         ));
@@ -234,7 +234,7 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
                 "NOTIFICATION",
                 "New Inbound Lead Received - {{NAME}}",
                 "Internal notification email when a website inquiry is captured",
-                "{{LEAD_ID}}, {{NAME}}, {{COMPANY}}, {{EMAIL}}, {{PHONE}}, {{SOURCE}}, {{SERVICE}}",
+                "{{LEAD_ID}}, {{NAME}}, {{COMPANY}}, {{EMAIL}}, {{PHONE}}, {{SOURCE}}, {{SERVICE}}, {{REQUIREMENTS}}",
                 "noreply@webliix.com",
                 "Webliix CRM Alerts"
         ));
@@ -751,6 +751,7 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
         map.put("CTA_URL", "https://login.webliix.com");
         map.put("OTP", "482915");
         map.put("EXPIRATION_MINUTES", "5");
+        map.put("RESET_URL", "https://login.webliix.com/login?email=client%40example.com&resetToken=sample_token");
         map.put("DESIGNATION", "Senior Full-Stack Engineer");
         map.put("DEPARTMENT", "Engineering & Architecture");
         map.put("INVOICE_NUMBER", "INV-2026-0042");

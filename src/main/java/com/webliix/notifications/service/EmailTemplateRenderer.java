@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
 
 /**
  * Single authoritative renderer for all emails across CRM, Portals, Auth, Finance, HR, and Support.
@@ -30,7 +29,7 @@ public class EmailTemplateRenderer {
     public static final List<String> CATEGORIES = List.of("AUTOMATED", "SUPPORT", "MANUAL", "NOTIFICATION");
 
     public static final String DEFAULT_GLOBAL_HEADER = """
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #0f172a; padding: 22px 30px; text-align: center; border-radius: 8px 8px 0 0;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; background-color: #0f172a; padding: 22px 28px; text-align: center; border-collapse: collapse;">
             <tr>
                 <td align="center">
                     <img src="https://res.cloudinary.com/vhth8clt/image/upload/v1788210409/logo.png" alt="Webliix" style="height: 38px; max-width: 170px; object-fit: contain; display: block; margin: 0 auto;" />
@@ -40,10 +39,10 @@ public class EmailTemplateRenderer {
         """;
 
     public static final String DEFAULT_GLOBAL_FOOTER = """
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 22px 30px; border-top: 1px solid #e2e8f0; text-align: center; border-radius: 0 0 8px 8px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; background-color: #f8fafc; padding: 22px 28px; border-top: 1px solid #e2e8f0; text-align: center; border-collapse: collapse;">
             <tr>
                 <td>
-                    <p style="margin: 0 0 5px 0; color: #334155; font-size: 13px; font-weight: 700;">Webliix Hub • Enterprise Client & Management Platform</p>
+                    <p style="margin: 0 0 5px 0; color: #334155; font-size: 13px; font-weight: 700;">Webliix Hub &bull; Enterprise Client &amp; Management Platform</p>
                     <p style="margin: 0 0 6px 0; color: #94a3b8; font-size: 11px;">B-34, Galaxy Blue Sapphire Plaza, Sector 4, Greater Noida West, UP 201305</p>
                     <p style="margin: 0; color: #64748b; font-size: 11px;">Inquiries: contact@webliix.com | Support: support@webliix.com | webliix.com</p>
                 </td>
@@ -185,45 +184,76 @@ public class EmailTemplateRenderer {
 
     public static String applyLayout(String body, String header, String footer) {
         if (body == null) return "";
-        String result = body;
+        String content = body.trim();
 
-        // 1. Header placement
-        if (isNonBlank(header)) {
-            if (result.contains("{{HEADER}}")) {
-                result = result.replace("{{HEADER}}", header);
-            } else if (result.matches("(?s).*<!--\\s*Header\\s*-->.*?</tr>.*")) {
-                result = result.replaceAll("(?s)<!--\\s*Header\\s*-->.*?</tr>",
-                        "<!-- Header -->\n<tr><td style=\"padding: 0;\">" + Matcher.quoteReplacement(header) + "</td></tr>");
-            } else if (result.contains("<!-- Header -->")) {
-                result = result.replace("<!-- Header -->", header);
-            } else if (result.matches("(?i).*<body[^>]*>.*")) {
-                result = result.replaceFirst("(?i)(<body[^>]*>)", "$1\n" + Matcher.quoteReplacement(header));
-            } else {
-                result = header + "\n" + result;
-            }
-        } else {
-            result = result.replace("{{HEADER}}", "");
+        // 1. Strip document chrome if template came from a full HTML document
+        content = content.replaceAll("(?is)<!DOCTYPE[^>]*>", "")
+                .replaceAll("(?is)<html[^>]*>", "")
+                .replaceAll("(?is)</html>", "")
+                .replaceAll("(?is)<head[^>]*>.*?</head>", "")
+                .replaceAll("(?is)<body[^>]*>", "")
+                .replaceAll("(?is)</body>", "")
+                .trim();
+
+        // 2. Remove legacy embedded header/footer blocks & tokens to prevent double headers or double footers
+        content = content.replaceAll("(?is)<!--\\s*Header\\s*-->\\s*<tr>.*?</tr>", "")
+                .replaceAll("(?is)<!--\\s*Footer\\s*-->\\s*<tr>.*?</tr>", "")
+                .replace("{{HEADER}}", "")
+                .replace("{{FOOTER}}", "")
+                .trim();
+
+        // 3. Unwrap legacy 2-level outer centering tables (width=100% -> td align=center -> inner card table)
+        if (content.matches("(?is)^<table[^>]*role=[\"']presentation[\"'][^>]*>\\s*<tr[^>]*>\\s*<td[^>]*align=[\"']center[\"'][^>]*>\\s*<table[^>]*role=[\"']presentation[\"'][^>]*>.*")) {
+            content = content.replaceFirst("(?is)^<table[^>]*role=[\"']presentation[\"'][^>]*>\\s*<tr[^>]*>\\s*<td[^>]*align=[\"']center[\"'][^>]*>\\s*<table[^>]*role=[\"']presentation[\"'][^>]*>", "");
+            content = content.replaceFirst("(?is)</table>\\s*</td>\\s*</tr>\\s*</table>\\s*$", "").trim();
         }
 
-        // 2. Footer placement
-        if (isNonBlank(footer)) {
-            if (result.contains("{{FOOTER}}")) {
-                result = result.replace("{{FOOTER}}", footer);
-            } else if (result.matches("(?s).*<!--\\s*Footer\\s*-->.*?</tr>.*")) {
-                result = result.replaceAll("(?s)<!--\\s*Footer\\s*-->.*?</tr>",
-                        "<!-- Footer -->\n<tr><td style=\"padding: 0;\">" + Matcher.quoteReplacement(footer) + "</td></tr>");
-            } else if (result.contains("<!-- Footer -->")) {
-                result = result.replace("<!-- Footer -->", footer);
-            } else if (result.matches("(?i).*</body>.*")) {
-                result = result.replaceFirst("(?i)(</body>)", Matcher.quoteReplacement(footer) + "\n$1");
-            } else {
-                result = result + "\n" + footer;
-            }
+        // Remove any lingering <!-- Content --> comment markers
+        content = content.replaceAll("(?is)<!--\\s*Content\\s*-->", "").trim();
+
+        // 4. Normalize body row into consistent table row inside ONE authoritative 600px frame
+        String bodyRow;
+        if (content.matches("(?is)^<tr\\b.*</tr>$")) {
+            bodyRow = content;
         } else {
-            result = result.replace("{{FOOTER}}", "");
+            bodyRow = "<tr><td style=\"padding: 0;\">" + content + "</td></tr>";
         }
 
-        return result;
+        String headerRow = isNonBlank(header)
+                ? "<tr><td style=\"padding: 0; width: 100%;\">" + normalizeFragmentWidth(header) + "</td></tr>"
+                : "";
+        String footerRow = isNonBlank(footer)
+                ? "<tr><td style=\"padding: 0; width: 100%;\">" + normalizeFragmentWidth(footer) + "</td></tr>"
+                : "";
+
+        return """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            </head>
+            <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f1f5f9; color: #1e293b;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; background-color: #f1f5f9; padding: 32px 16px; border-collapse: collapse;">
+                    <tr>
+                        <td align="center">
+                            <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width: 100%; max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; border-collapse: collapse;">
+                                """ + headerRow + "\n" + bodyRow + "\n" + footerRow + """
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </body>
+            </html>
+            """;
+    }
+
+    private static String normalizeFragmentWidth(String fragment) {
+        if (fragment == null) return "";
+        // Ensure outer table/div of custom user headers/footers always fills 100% of the shared 600px container width
+        return fragment.trim()
+                .replaceAll("(?i)max-width:\\s*\\d+px;?", "width: 100%;")
+                .replaceAll("(?i)border-radius:\\s*[^;\"']+;?", "");
     }
 
     public static String substituteVariables(String input, Map<String, String> variables) {

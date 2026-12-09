@@ -193,16 +193,24 @@ public class EmailServiceImpl implements EmailService {
     @Async
     @Override
     public void sendForgotPasswordOtpEmail(String to, String name, String otp, int expirationMinutes) {
+        sendForgotPasswordOtpEmail(to, name, otp, expirationMinutes, "https://login.webliix.com");
+    }
+
+    @Async
+    @Override
+    public void sendForgotPasswordOtpEmail(String to, String name, String otp, int expirationMinutes, String resetUrl) {
         try {
             mailSenderStrategy.unblockRecipient(to);
         } catch (Exception ex) {
             log.warn("Notice: unblockRecipient for {} had issue: {}", to, ex.getMessage());
         }
+        String effectiveUrl = (resetUrl != null && !resetUrl.isBlank()) ? resetUrl : "https://login.webliix.com";
         Map<String, String> vars = Map.of(
                 "NAME", name != null && !name.isBlank() ? name : "User",
                 "EMAIL", to != null ? to : "",
                 "OTP", otp != null ? otp : "",
-                "EXPIRATION_MINUTES", String.valueOf(expirationMinutes)
+                "EXPIRATION_MINUTES", String.valueOf(expirationMinutes),
+                "RESET_URL", effectiveUrl
         );
         sendTemplatedEmail("forgot-password-otp", to, null, vars);
     }

@@ -384,7 +384,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public List<ProjectMilestoneResponse> getProjectMilestones(Long projectId) {
-        findProjectById(projectId);
+        Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project);
         return milestoneRepository.findByProjectId(projectId).stream()
                 .map(ProjectMapper::toResponse)
                 .collect(Collectors.toList());
@@ -424,7 +425,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public List<ProjectTaskResponse> getProjectTasks(Long projectId) {
-        findProjectById(projectId);
+        Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project);
         return taskRepository.findByProjectId(projectId).stream()
                 .map(ProjectMapper::toResponse)
                 .collect(Collectors.toList());
@@ -458,7 +460,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public ProjectCommentResponse addProjectComment(Long projectId, Long taskId, CreateProjectCommentRequest request) {
-        findProjectById(projectId);
+        Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project);
         ProjectTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + taskId));
         if (!task.getProjectId().equals(projectId)) {
@@ -473,7 +476,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public List<ProjectCommentResponse> getProjectComments(Long projectId, Long taskId) {
-        findProjectById(projectId);
+        Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project);
         ProjectTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + taskId));
         if (!task.getProjectId().equals(projectId)) {
@@ -487,6 +491,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public ProjectCommentResponse addProjectInstructionOrUpdate(Long projectId, CreateProjectCommentRequest request, org.springframework.security.core.Authentication auth) {
         Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project, auth);
         ProjectComment comment = ProjectMapper.toEntity(request);
         comment.setProjectId(projectId);
 
@@ -538,10 +543,28 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public List<ProjectCommentResponse> getProjectInstructionsAndUpdates(Long projectId) {
-        findProjectById(projectId);
+        Project project = findProjectById(projectId);
+        ensureClientProjectAccess(project);
         return commentRepository.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
                 .map(ProjectMapper::toResponse)
                 .collect(Collectors.toList());
+    }
+
+    private void ensureClientProjectAccess(Project project) {
+        ensureClientProjectAccess(project, org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    private void ensureClientProjectAccess(Project project, org.springframework.security.core.Authentication auth) {
+        if (auth == null || isStaff(auth)) {
+            return;
+        }
+        String email = auth.getName() != null ? auth.getName().trim() : "";
+        boolean isOwner = project.getCustomer() != null
+                && project.getCustomer().getEmail() != null
+                && project.getCustomer().getEmail().trim().equalsIgnoreCase(email);
+        if (!isOwner) {
+            throw new org.springframework.security.access.AccessDeniedException("Access denied: You can only access your own projects.");
+        }
     }
 
     @Override
@@ -707,6 +730,13 @@ public class ProjectServiceImpl implements ProjectService {
                 ? budget.subtract(totalBilled)
                 : BigDecimal.ZERO;
 
+        String billingCurrency = project.getCurrency();
+        if ((billingCurrency == null || billingCurrency.isBlank()) && project.getCustomer() != null) {
+            billingCurrency = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    project.getCustomer().getPreferredCurrency(), project.getCustomer().getCountry());
+        }
+        if (billingCurrency == null || billingCurrency.isBlank()) billingCurrency = "INR";
+
         return ProjectBillingResponse.builder()
                 .projectId(project.getId())
                 .projectCode(project.getProjectCode())
@@ -714,6 +744,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .customerId(project.getCustomer() != null ? project.getCustomer().getId() : null)
                 .customerName(project.getCustomer() != null ? project.getCustomer().getContactPerson() : null)
                 .customerCompanyName(project.getCustomer() != null ? project.getCustomer().getCompanyName() : null)
+                .currency(billingCurrency.trim().toUpperCase())
                 .budget(budget)
                 .totalBilled(totalBilled)
                 .totalPaid(totalPaid)

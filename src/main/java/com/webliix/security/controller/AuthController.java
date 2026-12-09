@@ -32,9 +32,22 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        String msg = authService.forgotPassword(request);
+    public ResponseEntity<ApiResponse<String>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest servletRequest) {
+        String msg = authService.forgotPassword(request, servletRequest);
         return ResponseEntity.ok(ApiResponse.<String>builder().success(true).message(msg).data(msg).build());
+    }
+
+    @PostMapping("/logout")
+    @com.webliix.security.annotation.RequirePermission(anyOf = {"DASHBOARD_VIEW", "EMPLOYEE_PORTAL_ACCESS", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<Void>> logout(
+            Authentication auth,
+            HttpServletRequest servletRequest) {
+        var user = resolveAuthenticatedUser(auth);
+        String currentSessionId = servletRequest != null ? (String) servletRequest.getAttribute("CURRENT_SESSION_ID") : null;
+        userSessionService.revokeSessionBySessionId(user.getId(), currentSessionId);
+        return ResponseEntity.ok(ApiResponse.<Void>builder().success(true).message("Logged out successfully").build());
     }
 
     @PostMapping("/verify-reset-otp")

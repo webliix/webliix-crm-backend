@@ -10,6 +10,7 @@ import java.util.List;
 public class CreateInvoiceRequest {
     private Long customerId;
     private Long projectId;
+    private String currency;
     private LocalDate issueDate;
     private LocalDate dueDate;
     private List<CreateInvoiceItemRequest> items;
