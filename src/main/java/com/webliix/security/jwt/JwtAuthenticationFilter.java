@@ -25,6 +25,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
     private final AuditService auditService;
+    private final com.webliix.security.service.UserSessionService userSessionService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -52,7 +53,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-            if (jwtService.isTokenValid(token, userDetails)) {
+            String sessionId = jwtService.extractSessionId(token);
+            if (jwtService.isTokenValid(token, userDetails) && userSessionService.isSessionActive(sessionId)) {
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                         userDetails,
                         null,
@@ -60,8 +62,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 );
                 authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+                if (sessionId != null && !sessionId.isBlank()) {
+                    request.setAttribute("CURRENT_SESSION_ID", sessionId);
+                    userSessionService.touchSession(sessionId, request);
+                }
             } else {
-                auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "TOKEN_INVALID", request);
+                auditService.recordForAccount(null, username, AuditAction.LOGIN, AuditModule.AUTH, "SESSION", sessionId, null, null, "TOKEN_INVALID", request);
             }
         }
 

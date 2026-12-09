@@ -220,7 +220,7 @@ public class CustomerController {
         vars.put("COMPANY_NAME", customer.getCompanyName() != null ? customer.getCompanyName() : customerName);
         vars.put("TITLE", request.getSubject());
         vars.put("SUBJECT", request.getSubject());
-        vars.put("MESSAGE", request.getMessage());
+        vars.put("MESSAGE", com.webliix.notifications.service.EmailTemplateRenderer.toEmailBodyHtml(request.getMessage()));
         vars.put("CTA_TEXT", request.getCtaText() != null && !request.getCtaText().isBlank() ? request.getCtaText() : "Access Client Portal");
         vars.put("CTA_URL", request.getCtaUrl() != null && !request.getCtaUrl().isBlank() ? request.getCtaUrl() : "https://login.webliix.com");
 

@@ -27,12 +27,29 @@ public class JwtService {
     private long jwtExpirationMs;
 
     public String generateToken(UserDetails userDetails) {
+        return generateToken(userDetails, null);
+    }
+
+    public String generateToken(UserDetails userDetails, String sessionId) {
         Map<String, Object> extraClaims = new HashMap<>();
         if (userDetails instanceof WebliixPrincipal principal) {
             extraClaims.put("uid", principal.getUserId());
             extraClaims.put("tv", principal.getTokenVersion() != null ? principal.getTokenVersion() : 0);
         }
+        if (sessionId != null && !sessionId.isBlank()) {
+            extraClaims.put("sid", sessionId);
+        }
         return generateToken(extraClaims, userDetails);
+    }
+
+    public String extractSessionId(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            Object sid = claims.get("sid");
+            return sid != null ? sid.toString() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {

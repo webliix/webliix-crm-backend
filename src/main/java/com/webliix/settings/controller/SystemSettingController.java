@@ -51,7 +51,29 @@ public class SystemSettingController {
     @PostMapping
     @RequirePermission("SETTINGS_MANAGE")
     public ResponseEntity<SystemSettingResponse> createSetting(@RequestBody SystemSettingRequest request) {
-        return ResponseEntity.ok(systemSettingService.createSetting(request));
+        return ResponseEntity.ok(systemSettingService.upsertSetting(request));
+    }
+
+    @PutMapping("/batch")
+    @RequirePermission("SETTINGS_MANAGE")
+    public ResponseEntity<ApiResponse<List<SystemSettingResponse>>> upsertSettingsBatch(
+            @RequestBody List<SystemSettingRequest> requests) {
+        List<SystemSettingResponse> updated = systemSettingService.upsertSettingsBatch(requests);
+        return ResponseEntity.ok(ApiResponse.<List<SystemSettingResponse>>builder()
+                .success(true)
+                .message("Settings saved successfully")
+                .data(updated)
+                .build());
+    }
+
+    @DeleteMapping("/{key}")
+    @RequirePermission("SETTINGS_MANAGE")
+    public ResponseEntity<ApiResponse<Void>> deleteSettingByKey(@PathVariable("key") String key) {
+        systemSettingService.deleteSettingByKey(key);
+        return ResponseEntity.ok(ApiResponse.<Void>builder()
+                .success(true)
+                .message("Setting deleted successfully")
+                .build());
     }
 
     @PutMapping("/{id:[0-9]+}")

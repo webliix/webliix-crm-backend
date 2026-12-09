@@ -354,7 +354,7 @@ public class LeadServiceImpl implements LeadService {
         vars.put("COMPANY_NAME", recipientName);
         vars.put("TITLE", subject);
         vars.put("SUBJECT", subject);
-        vars.put("MESSAGE", message);
+        vars.put("MESSAGE", com.webliix.notifications.service.EmailTemplateRenderer.toEmailBodyHtml(message));
         vars.put("CTA_TEXT", ctaText != null && !ctaText.isBlank() ? ctaText : "Discuss Your Project");
         vars.put("CTA_URL", ctaUrl != null && !ctaUrl.isBlank() ? ctaUrl : "https://webliix.com/contact");
 

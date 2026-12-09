@@ -50,6 +50,12 @@ public class ProjectServiceImpl implements ProjectService {
             Customer customer = customerRepository.findById(request.getCustomerId())
                     .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + request.getCustomerId()));
             project.setCustomer(customer);
+            if (request.getCurrency() == null || request.getCurrency().isBlank()) {
+                project.setCurrency(com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                        customer.getPreferredCurrency(),
+                        customer.getCountry()
+                ));
+            }
         }
 
         Project saved = projectRepository.save(project);
@@ -169,6 +175,12 @@ public class ProjectServiceImpl implements ProjectService {
             Customer customer = customerRepository.findById(request.getCustomerId())
                     .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + request.getCustomerId()));
             project.setCustomer(customer);
+            if (request.getCurrency() == null || request.getCurrency().isBlank()) {
+                project.setCurrency(com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                        customer.getPreferredCurrency(),
+                        customer.getCountry()
+                ));
+            }
         }
         project.setUpdatedAt(LocalDateTime.now());
         Project updated = projectRepository.save(project);

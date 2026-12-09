@@ -9,8 +9,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -19,7 +19,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
-@Order(Ordered.LOWEST_PRECEDENCE - 10)
 @RequiredArgsConstructor
 @Slf4j
 public class AuditHttpFilter extends OncePerRequestFilter {
@@ -45,6 +44,10 @@ public class AuditHttpFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/audit") || path.startsWith("/api/v1/audit-logs")) {
             return true;
         }
+        // Login/register/verify-email emit richer explicit account-level audits in AuthService
+        if (path.equals("/api/v1/auth/login") || path.equals("/api/v1/auth/register") || path.equals("/api/v1/auth/verify-email")) {
+            return true;
+        }
 
         return false;
     }
@@ -53,6 +56,7 @@ public class AuditHttpFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
+        Authentication preAuth = SecurityContextHolder.getContext().getAuthentication();
         Exception caughtException = null;
 
         try {
@@ -62,14 +66,18 @@ public class AuditHttpFilter extends OncePerRequestFilter {
             throw e;
         } finally {
             try {
-                recordAudit(request, response, caughtException);
+                Authentication effectiveAuth = SecurityContextHolder.getContext().getAuthentication();
+                if (effectiveAuth == null || "anonymousUser".equalsIgnoreCase(String.valueOf(effectiveAuth.getName()))) {
+                    effectiveAuth = preAuth;
+                }
+                recordAudit(request, response, caughtException, effectiveAuth);
             } catch (Throwable t) {
                 log.warn("Non-fatal: Failed to record audit log for {}: {}", request.getRequestURI(), t.getMessage());
             }
         }
     }
 
-    private void recordAudit(HttpServletRequest request, HttpServletResponse response, Exception ex) {
+    private void recordAudit(HttpServletRequest request, HttpServletResponse response, Exception ex, Authentication auth) {
         String path = request.getRequestURI();
         String method = request.getMethod().toUpperCase();
         int status = response.getStatus();
@@ -80,16 +88,36 @@ public class AuditHttpFilter extends OncePerRequestFilter {
         String entityType = resolveEntityType(path);
         String entityId = resolveEntityId(path);
 
-        auditService.record(
-                action,
-                module,
-                entityType,
-                entityId,
-                null,
-                method + " " + path + " -> HTTP " + status,
-                auditStatus,
-                request
-        );
+        String authName = (auth != null && auth.isAuthenticated() && auth.getName() != null
+                && !"anonymousUser".equalsIgnoreCase(auth.getName())) ? auth.getName() : null;
+        Long authUserId = (auth != null && auth.getPrincipal() instanceof com.webliix.security.model.WebliixPrincipal p)
+                ? p.getUserId() : null;
+
+        if (authName != null) {
+            auditService.recordForAccount(
+                    authUserId,
+                    authName,
+                    action,
+                    module,
+                    entityType,
+                    entityId,
+                    null,
+                    method + " " + path + " -> HTTP " + status,
+                    auditStatus,
+                    request
+            );
+        } else {
+            auditService.record(
+                    action,
+                    module,
+                    entityType,
+                    entityId,
+                    null,
+                    method + " " + path + " -> HTTP " + status,
+                    auditStatus,
+                    request
+            );
+        }
     }
 
     private AuditModule resolveModule(String path) {

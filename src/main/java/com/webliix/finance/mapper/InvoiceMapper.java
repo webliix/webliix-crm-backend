@@ -65,11 +65,20 @@ public class InvoiceMapper {
             res.setCustomerName(invoice.getCustomer().getContactPerson());
             res.setCustomerCompanyName(invoice.getCustomer().getCompanyName());
         }
+        String resolvedCurrency = null;
         if (invoice.getProject() != null) {
             res.setProjectId(invoice.getProject().getId());
             res.setProjectName(invoice.getProject().getProjectName());
             res.setProjectCode(invoice.getProject().getProjectCode());
+            resolvedCurrency = invoice.getProject().getCurrency();
         }
+        if ((resolvedCurrency == null || resolvedCurrency.isBlank()) && invoice.getCustomer() != null) {
+            resolvedCurrency = com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(
+                    invoice.getCustomer().getPreferredCurrency(),
+                    invoice.getCustomer().getCountry()
+            );
+        }
+        res.setCurrency(resolvedCurrency != null && !resolvedCurrency.isBlank() ? resolvedCurrency.trim().toUpperCase() : "INR");
         res.setIssueDate(invoice.getIssueDate());
         res.setDueDate(invoice.getDueDate());
         res.setSubtotal(invoice.getSubtotal());

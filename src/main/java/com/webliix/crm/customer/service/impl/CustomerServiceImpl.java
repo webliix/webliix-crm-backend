@@ -156,6 +156,15 @@ public class CustomerServiceImpl implements CustomerService {
         CustomerMapper.updateEntity(customer, request);
         customer.setUpdatedAt(LocalDateTime.now());
         Customer updated = customerRepository.save(customer);
+
+        if (updated.getEmail() != null && !updated.getEmail().isBlank() && updated.getTimezone() != null) {
+            userRepository.findByEmail(updated.getEmail().trim().toLowerCase()).ifPresent(u -> {
+                u.setTimezone(updated.getTimezone());
+                u.setUpdatedAt(LocalDateTime.now());
+                userRepository.save(u);
+            });
+        }
+
         return CustomerMapper.toResponse(updated);
     }
 
@@ -233,7 +242,7 @@ public class CustomerServiceImpl implements CustomerService {
                 vars.put("COMPANY_NAME", company);
                 vars.put("TITLE", request.getSubject());
                 vars.put("SUBJECT", request.getSubject());
-                vars.put("MESSAGE", request.getMessage());
+                vars.put("MESSAGE", com.webliix.notifications.service.EmailTemplateRenderer.toEmailBodyHtml(request.getMessage()));
                 vars.put("CTA_TEXT", request.getCtaText() != null ? request.getCtaText() : "Open Client Workspace");
                 vars.put("CTA_URL", request.getCtaUrl() != null ? request.getCtaUrl() : "https://login.webliix.com");
 

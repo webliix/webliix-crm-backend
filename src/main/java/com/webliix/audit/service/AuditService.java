@@ -47,12 +47,45 @@ public class AuditService {
                            String status,
                            HttpServletRequest request) {
 
-        String username = resolveUsername(request);
-        Long userId = resolveUserId(username);
+        String principalEmail = resolveUsername(request);
+        Long userId = resolveUserId(principalEmail);
+        String displayAccountName = resolveAccountDisplayName(userId, principalEmail, request);
 
         AuditLog auditLog = AuditLog.builder()
                 .userId(userId)
-                .username(username)
+                .username(displayAccountName)
+                .action(action)
+                .module(module)
+                .entityType(entityType)
+                .entityId(entityId)
+                .oldValue(toJson(oldValue))
+                .newValue(toJson(newValue))
+                .ipAddress(resolveIpAddress(request))
+                .userAgent(request != null ? request.getHeader("User-Agent") : null)
+                .status(status)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        return auditLogRepository.save(auditLog);
+    }
+
+    public AuditLog recordForAccount(Long explicitUserId,
+                                     String accountIdentifier,
+                                     AuditAction action,
+                                     AuditModule module,
+                                     String entityType,
+                                     String entityId,
+                                     Object oldValue,
+                                     Object newValue,
+                                     String status,
+                                     HttpServletRequest request) {
+
+        Long resolvedUserId = explicitUserId != null ? explicitUserId : resolveUserId(accountIdentifier);
+        String displayAccountName = resolveAccountDisplayName(resolvedUserId, accountIdentifier, request);
+
+        AuditLog auditLog = AuditLog.builder()
+                .userId(resolvedUserId)
+                .username(displayAccountName)
                 .action(action)
                 .module(module)
                 .entityType(entityType)
@@ -137,9 +170,39 @@ public class AuditService {
             }
         }
         if (request != null && request.getUserPrincipal() != null) {
-            return request.getUserPrincipal().getName();
+            String pName = request.getUserPrincipal().getName();
+            if (StringUtils.hasText(pName) && !"anonymousUser".equalsIgnoreCase(pName)) {
+                return pName;
+            }
         }
-        return "anonymous";
+        return null;
+    }
+
+    private String resolveAccountDisplayName(Long userId, String identifier, HttpServletRequest request) {
+        com.webliix.security.entity.User user = null;
+        if (userId != null) {
+            user = userRepository.findById(userId).orElse(null);
+        }
+        if (user == null && StringUtils.hasText(identifier) && !"anonymous".equalsIgnoreCase(identifier)) {
+            user = userRepository.findByEmail(identifier.trim().toLowerCase()).orElse(null);
+        }
+        if (user != null) {
+            String fullName = ((user.getFirstName() != null ? user.getFirstName().trim() : "")
+                    + " " + (user.getLastName() != null ? user.getLastName().trim() : "")).trim();
+            if (StringUtils.hasText(fullName)) {
+                return user.getEmail() != null ? fullName + " (" + user.getEmail() + ")" : fullName;
+            }
+            if (StringUtils.hasText(user.getEmail())) {
+                return user.getEmail();
+            }
+        }
+        if (StringUtils.hasText(identifier) && !"anonymous".equalsIgnoreCase(identifier) && !"anonymousUser".equalsIgnoreCase(identifier)) {
+            return identifier.trim();
+        }
+        if (request != null && request.getRequestURI() != null && request.getRequestURI().contains("/public")) {
+            return "Public Portal Visitor";
+        }
+        return "System";
     }
 
     private String resolveIpAddress(HttpServletRequest request) {
@@ -181,10 +244,17 @@ public class AuditService {
     }
 
     private AuditLogResponse mapToResponse(AuditLog auditLog) {
+        String displayUsername = auditLog.getUsername();
+        if (!StringUtils.hasText(displayUsername) || "anonymous".equalsIgnoreCase(displayUsername) || !displayUsername.contains("(")) {
+            String resolved = resolveAccountDisplayName(auditLog.getUserId(), displayUsername, null);
+            if (!"System".equals(resolved)) {
+                displayUsername = resolved;
+            }
+        }
         return AuditLogResponse.builder()
                 .id(auditLog.getId())
                 .userId(auditLog.getUserId())
-                .username(auditLog.getUsername())
+                .username(displayUsername)
                 .action(auditLog.getAction())
                 .module(auditLog.getModule())
                 .entityType(auditLog.getEntityType())

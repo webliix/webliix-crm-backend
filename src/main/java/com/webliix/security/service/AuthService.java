@@ -52,6 +52,7 @@ public class AuthService {
     private final RateLimiterService rateLimiterService;
     private final EmailService emailService;
     private final UserPermissionCacheService userPermissionCacheService;
+    private final UserSessionService userSessionService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -99,22 +100,22 @@ public class AuthService {
 
         var user = userRepository.findByEmail(emailKey)
                 .orElseThrow(() -> {
-                    auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "FAILED", httpRequest);
+                    auditService.recordForAccount(null, emailKey, AuditAction.LOGIN, AuditModule.AUTH, "USER", null, null, "Unknown email attempt", "FAILED", httpRequest);
                     return new ResourceNotFoundException("Invalid email or password");
                 });
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "FAILED", httpRequest);
+            auditService.recordForAccount(user.getId(), user.getEmail(), AuditAction.LOGIN, AuditModule.AUTH, "USER", String.valueOf(user.getId()), null, "Invalid password attempt", "FAILED", httpRequest);
             throw new IllegalArgumentException("Invalid email or password");
         }
 
         if (Boolean.FALSE.equals(user.getEnabled())) {
-            auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "DISABLED_ACCOUNT", httpRequest);
+            auditService.recordForAccount(user.getId(), user.getEmail(), AuditAction.LOGIN, AuditModule.AUTH, "USER", String.valueOf(user.getId()), null, "Disabled account login blocked", "DISABLED_ACCOUNT", httpRequest);
             throw new BusinessException("Account is disabled. Please contact your administrator.");
         }
 
         if (Boolean.FALSE.equals(user.getEmailVerified())) {
-            auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "UNVERIFIED_EMAIL", httpRequest);
+            auditService.recordForAccount(user.getId(), user.getEmail(), AuditAction.LOGIN, AuditModule.AUTH, "USER", String.valueOf(user.getId()), null, "Unverified email login blocked", "UNVERIFIED_EMAIL", httpRequest);
             throw new BusinessException("Email not verified. Please verify your email before logging in.");
         }
 
@@ -139,14 +140,25 @@ public class AuthService {
             String portalReq = request.getPortal();
             boolean isFromEmployeePortal = "EMPLOYEE".equalsIgnoreCase(portalHeader) || "EMPLOYEE".equalsIgnoreCase(portalReq);
             if (!isFromEmployeePortal) {
-                auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "EMPLOYEE_PORTAL_REQUIRED", httpRequest);
+                auditService.recordForAccount(user.getId(), user.getEmail(), AuditAction.LOGIN, AuditModule.AUTH, "USER", String.valueOf(user.getId()), null, "Non-employee-portal login blocked", "EMPLOYEE_PORTAL_REQUIRED", httpRequest);
                 throw new AccessDeniedException("Access denied: Employee accounts must log in through the Employee Portal.");
             }
         }
 
         var userDetails = userDetailsService.loadUserByUsername(user.getEmail());
-        String token = jwtService.generateToken(userDetails);
-        auditService.record(AuditAction.LOGIN, AuditModule.AUTH, null, null, null, null, "SUCCESS", httpRequest);
+        String portalHeader = httpRequest != null ? httpRequest.getHeader("X-Portal") : null;
+        String detectedPortal = (request.getPortal() != null && !request.getPortal().isBlank())
+                ? request.getPortal()
+                : (portalHeader != null && !portalHeader.isBlank() ? portalHeader
+                : (hasCrmAdminRole ? "CRM" : (isPureEmployee ? "EMPLOYEE" : "CLIENT")));
+        var session = userSessionService != null
+                ? userSessionService.createSession(user, detectedPortal, httpRequest)
+                : null;
+        String sessionId = session != null ? session.getSessionId() : null;
+        String token = sessionId != null
+                ? jwtService.generateToken(userDetails, sessionId)
+                : jwtService.generateToken(userDetails);
+        auditService.recordForAccount(user.getId(), user.getEmail(), AuditAction.LOGIN, AuditModule.AUTH, "SESSION", sessionId, null, "Logged in via " + detectedPortal, "SUCCESS", httpRequest);
         return AuthResponse.builder()
                 .accessToken(token)
                 .user(getCurrentUser(user.getEmail()))
@@ -340,6 +352,23 @@ public class AuthService {
             log.debug("Unable to compute principal permissions: {}", ex.getMessage());
         }
 
+        String resolvedTimezone = user.getTimezone();
+        String resolvedCurrency = null;
+        var customerOpt = customerRepository != null
+                ? customerRepository.findFirstByEmailIgnoreCase(email.trim())
+                : Optional.<com.webliix.crm.customer.entity.Customer>empty();
+        if (customerOpt.isPresent()) {
+            var customer = customerOpt.get();
+            if (customer.getTimezone() != null && !customer.getTimezone().isBlank()) {
+                resolvedTimezone = customer.getTimezone();
+            }
+            if (customer.getPreferredCurrency() != null && !customer.getPreferredCurrency().isBlank()) {
+                resolvedCurrency = customer.getPreferredCurrency();
+            } else if (customer.getCountry() != null) {
+                resolvedCurrency = customer.getCountry().trim().equalsIgnoreCase("India") ? "INR" : "USD";
+            }
+        }
+
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .firstName(user.getFirstName())
@@ -349,7 +378,8 @@ public class AuthService {
                 .jobTitle(user.getJobTitle())
                 .department(user.getDepartment())
                 .bio(user.getBio())
-                .timezone(user.getTimezone())
+                .timezone(resolvedTimezone)
+                .preferredCurrency(resolvedCurrency)
                 .language(user.getLanguage())
                 .twoFactorEnabled(user.getTwoFactorEnabled() != null ? user.getTwoFactorEnabled() : false)
                 .enabled(user.getEnabled())
@@ -450,6 +480,7 @@ public class AuthService {
                 .department(userProfile.getDepartment())
                 .bio(userProfile.getBio())
                 .timezone(userProfile.getTimezone())
+                .preferredCurrency(userProfile.getPreferredCurrency())
                 .language(userProfile.getLanguage())
                 .twoFactorEnabled(userProfile.getTwoFactorEnabled())
                 .enabled(userProfile.getEnabled())
@@ -481,6 +512,14 @@ public class AuthService {
 
         user.setUpdatedAt(LocalDateTime.now());
         userRepository.save(user);
+
+        if (request.getTimezone() != null && !request.getTimezone().isBlank()) {
+            customerRepository.findFirstByEmailIgnoreCase(email.trim()).ifPresent(customer -> {
+                customer.setTimezone(request.getTimezone().trim());
+                customer.setUpdatedAt(LocalDateTime.now());
+                customerRepository.save(customer);
+            });
+        }
 
         return getCurrentUser(email);
     }

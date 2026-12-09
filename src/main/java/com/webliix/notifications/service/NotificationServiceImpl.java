@@ -75,26 +75,26 @@ public class NotificationServiceImpl implements NotificationService {
         return NotificationMapper.toResponse(saved);
     }
 
-    @Override
-    public List<NotificationResponse> getNotificationsForUser(org.springframework.security.core.Authentication auth) {
-        if (auth == null || auth.getName() == null || auth.getName().isBlank()) {
-            return getNotifications("admin@webliix.com");
-        }
+    private static final List<NotificationStatus> UNREAD_STATUSES = List.of(NotificationStatus.PENDING, NotificationStatus.SENT);
 
+    private java.util.Set<String> resolveTargetsForUser(org.springframework.security.core.Authentication auth) {
+        if (auth == null || auth.getName() == null || auth.getName().isBlank()) {
+            return java.util.Set.of("admin@webliix.com", "ALL", "ALL_USERS", "ALL_STAFF", "BROADCAST", "ROLE_ADMIN", "ADMIN");
+        }
         String userEmail = auth.getName().trim().toLowerCase();
-        boolean isStaff = auth.getAuthorities() != null && auth.getAuthorities().stream().anyMatch(a -> {
-            String name = a.getAuthority().toUpperCase();
-            return name.contains("ADMIN") || name.contains("EMPLOYEE") || name.contains("MANAGER") || name.contains("HR") || name.equals("*");
-        });
+        boolean isStaff = isStaffAuth(auth);
 
         java.util.Set<String> targets = new java.util.HashSet<>();
         targets.add(userEmail);
+        targets.add(auth.getName().trim());
 
         if (isStaff) {
             targets.add("ALL");
             targets.add("ALL_USERS");
             targets.add("ALL_STAFF");
             targets.add("BROADCAST");
+            targets.add("ADMIN");
+            targets.add("ROLE_ADMIN");
             if (auth.getAuthorities() != null) {
                 auth.getAuthorities().forEach(granted -> {
                     String authName = granted.getAuthority();
@@ -105,28 +105,58 @@ public class NotificationServiceImpl implements NotificationService {
                 });
             }
         } else {
-            // Strictly client / customer scope: only personal and broadcast client announcements
+            targets.add("ALL");
+            targets.add("ALL_USERS");
             targets.add("ALL_CLIENTS");
             targets.add("BROADCAST_CLIENTS");
             targets.add("CLIENT");
             targets.add("ROLE_CLIENT");
         }
+        return targets;
+    }
+
+    private boolean isStaffAuth(org.springframework.security.core.Authentication auth) {
+        if (auth == null || auth.getAuthorities() == null) return false;
+        return auth.getAuthorities().stream().anyMatch(a -> {
+            String name = a.getAuthority().toUpperCase();
+            return name.contains("ADMIN") || name.contains("EMPLOYEE") || name.contains("MANAGER")
+                    || name.contains("HR") || name.contains("ACCOUNTS") || name.contains("SALES")
+                    || name.contains("SUPPORT") || name.contains("MARKETING") || name.equals("*");
+        });
+    }
+
+    private boolean filterClientSafe(Notification n) {
+        String ref = n.getReferenceType() != null ? n.getReferenceType().toUpperCase() : "";
+        String recType = n.getRecipientType() != null ? n.getRecipientType().toUpperCase() : "";
+        return !"LEAD".equals(ref) && !"PAYROLL".equals(ref) && !"REVIEW".equals(ref) && !"NEWSLETTER".equals(ref)
+                && !"ADMIN".equals(recType) && !"EMPLOYEE".equals(recType) && !"STAFF".equals(recType);
+    }
+
+    @Override
+    public List<NotificationResponse> getNotificationsForUser(org.springframework.security.core.Authentication auth) {
+        boolean isStaff = auth == null || isStaffAuth(auth);
+        java.util.Set<String> targets = resolveTargetsForUser(auth);
 
         List<Notification> notifications = notificationRepository.findByRecipientInOrderByCreatedAtDesc(targets);
 
-        // Security filter: Ensure clients NEVER receive internal lead notifications, payroll, reviews, or employee alerts
         if (!isStaff) {
-            notifications = notifications.stream().filter(n -> {
-                String ref = n.getReferenceType() != null ? n.getReferenceType().toUpperCase() : "";
-                String recType = n.getRecipientType() != null ? n.getRecipientType().toUpperCase() : "";
-                if ("LEAD".equals(ref) || "PAYROLL".equals(ref) || "REVIEW".equals(ref) || "NEWSLETTER".equals(ref)) {
-                    return false;
-                }
-                if ("ADMIN".equals(recType) || "EMPLOYEE".equals(recType) || "STAFF".equals(recType)) {
-                    return false;
-                }
-                return true;
-            }).collect(Collectors.toList());
+            notifications = notifications.stream().filter(this::filterClientSafe).collect(Collectors.toList());
+        }
+
+        return notifications.stream()
+                .map(NotificationMapper::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<NotificationResponse> getUnreadNotificationsForUser(org.springframework.security.core.Authentication auth) {
+        boolean isStaff = auth == null || isStaffAuth(auth);
+        java.util.Set<String> targets = resolveTargetsForUser(auth);
+
+        List<Notification> notifications = notificationRepository.findByRecipientInAndStatusInOrderByCreatedAtDesc(targets, UNREAD_STATUSES);
+
+        if (!isStaff) {
+            notifications = notifications.stream().filter(this::filterClientSafe).collect(Collectors.toList());
         }
 
         return notifications.stream()
@@ -183,20 +213,15 @@ public class NotificationServiceImpl implements NotificationService {
         boolean looksLikeAdmin = rec.contains("admin") || rec.contains("webliix.com");
         java.util.Set<String> targets = new java.util.HashSet<>();
         targets.add(rec);
+        if (recipient != null && !recipient.isBlank()) targets.add(recipient.trim());
         if (looksLikeAdmin) {
-            targets.addAll(java.util.List.of("ALL", "ALL_USERS", "BROADCAST", "ROLE_ADMIN", "ADMIN"));
+            targets.addAll(java.util.List.of("ALL", "ALL_USERS", "ALL_STAFF", "BROADCAST", "ROLE_ADMIN", "ADMIN"));
         } else {
-            targets.addAll(java.util.List.of("ALL_CLIENTS", "BROADCAST_CLIENTS", "CLIENT", "ROLE_CLIENT"));
+            targets.addAll(java.util.List.of("ALL", "ALL_USERS", "ALL_CLIENTS", "BROADCAST_CLIENTS", "CLIENT", "ROLE_CLIENT"));
         }
-        return notificationRepository.findByRecipientInAndStatusOrderByCreatedAtDesc(targets, NotificationStatus.PENDING)
+        return notificationRepository.findByRecipientInAndStatusInOrderByCreatedAtDesc(targets, UNREAD_STATUSES)
                 .stream()
-                .filter(n -> {
-                    if (looksLikeAdmin) return true;
-                    String ref = n.getReferenceType() != null ? n.getReferenceType().toUpperCase() : "";
-                    String recType = n.getRecipientType() != null ? n.getRecipientType().toUpperCase() : "";
-                    return !"LEAD".equals(ref) && !"PAYROLL".equals(ref) && !"REVIEW".equals(ref) && !"NEWSLETTER".equals(ref)
-                            && !"ADMIN".equals(recType) && !"EMPLOYEE".equals(recType) && !"STAFF".equals(recType);
-                })
+                .filter(n -> looksLikeAdmin || filterClientSafe(n))
                 .map(NotificationMapper::toResponse)
                 .collect(Collectors.toList());
     }
@@ -220,14 +245,34 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void markAllAsRead(String recipient) {
         String rec = (recipient == null || recipient.isBlank()) ? "admin@webliix.com" : recipient.trim();
-        java.util.Set<String> targets = new java.util.HashSet<>(java.util.List.of(rec, rec.toLowerCase(), "ALL", "ALL_USERS", "BROADCAST"));
-        List<Notification> unread = notificationRepository.findByRecipientInAndStatusOrderByCreatedAtDesc(targets, NotificationStatus.PENDING);
+        java.util.Set<String> targets = new java.util.HashSet<>(java.util.List.of(
+                rec, rec.toLowerCase(), "ALL", "ALL_USERS", "ALL_STAFF", "BROADCAST",
+                "ROLE_ADMIN", "ADMIN", "ALL_CLIENTS", "BROADCAST_CLIENTS", "CLIENT", "ROLE_CLIENT"
+        ));
+        List<Notification> unread = notificationRepository.findByRecipientInAndStatusInOrderByCreatedAtDesc(targets, UNREAD_STATUSES);
         unread.forEach(n -> {
             n.setStatus(NotificationStatus.READ);
             n.setReadAt(LocalDateTime.now());
             n.setUpdatedAt(LocalDateTime.now());
         });
         notificationRepository.saveAll(unread);
+    }
+
+    @Override
+    public void markAllAsReadForUser(org.springframework.security.core.Authentication auth) {
+        boolean isStaff = auth == null || isStaffAuth(auth);
+        java.util.Set<String> targets = resolveTargetsForUser(auth);
+        List<Notification> unread = notificationRepository.findByRecipientInAndStatusInOrderByCreatedAtDesc(targets, UNREAD_STATUSES);
+        LocalDateTime now = LocalDateTime.now();
+        List<Notification> toUpdate = unread.stream()
+                .filter(n -> isStaff || filterClientSafe(n))
+                .peek(n -> {
+                    n.setStatus(NotificationStatus.READ);
+                    n.setReadAt(now);
+                    n.setUpdatedAt(now);
+                })
+                .collect(Collectors.toList());
+        notificationRepository.saveAll(toUpdate);
     }
 
     @Override

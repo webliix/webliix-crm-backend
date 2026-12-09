@@ -25,6 +25,7 @@ public class AuthMeResponse {
     private String department;
     private String bio;
     private String timezone;
+    private String preferredCurrency;
     private String language;
     private Boolean twoFactorEnabled;
     private Boolean enabled;

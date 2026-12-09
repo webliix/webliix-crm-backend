@@ -35,9 +35,9 @@ public class PortalDashboardController {
         long totalProjects = projectRepository.count();
         long pendingInvoices = invoiceRepository.countByStatusNot(InvoiceStatus.PAID);
         long openTickets = ticketRepository.countByStatus(TicketStatus.OPEN) + ticketRepository.countByStatus(TicketStatus.IN_PROGRESS);
-        long unreadNotifications = (email == null || email.isBlank())
+        long unreadNotifications = authentication == null
                 ? 0
-                : notificationService.getUnreadNotifications(email).size();
+                : notificationService.getUnreadNotificationsForUser(authentication).size();
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("activeProjects", totalProjects);

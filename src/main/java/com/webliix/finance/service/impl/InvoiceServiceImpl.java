@@ -42,6 +42,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final com.webliix.security.repository.UserRepository userRepository;
     private final com.webliix.hr.employee.repository.EmployeeRepository employeeRepository;
     private final EmailService emailService;
+    private final com.webliix.notifications.service.NotificationService notificationService;
     private final com.webliix.finance.payment.repository.PaymentRepository paymentRepository;
 
     @Override
@@ -117,8 +118,9 @@ public class InvoiceServiceImpl implements InvoiceService {
                 String dueDateStr = saved.getDueDate() != null ? saved.getDueDate().toString() : "Due on receipt";
                 String issueDateStr = saved.getIssueDate() != null ? saved.getIssueDate().toString() : "Today";
                 String currencyCode = (saved.getProject() != null && saved.getProject().getCurrency() != null && !saved.getProject().getCurrency().isBlank())
-                        ? saved.getProject().getCurrency() : "INR";
-                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : "₹";
+                        ? saved.getProject().getCurrency()
+                        : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry());
+                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : ("EUR".equalsIgnoreCase(currencyCode) ? "€" : ("GBP".equalsIgnoreCase(currencyCode) ? "£" : "₹"));
 
                 StringBuilder itemsRows = new StringBuilder();
                 if (saved.getItems() != null && !saved.getItems().isEmpty()) {
@@ -153,6 +155,15 @@ public class InvoiceServiceImpl implements InvoiceService {
                 vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
 
                 emailService.sendTemplatedEmail("invoice-generated", customer.getEmail(), vars);
+                notificationService.createNotification(com.webliix.notifications.dto.CreateNotificationRequest.builder()
+                        .title("New Invoice Generated: " + saved.getInvoiceNumber())
+                        .message("Invoice " + saved.getInvoiceNumber() + " (" + currencySym + (saved.getTotalAmount() != null ? saved.getTotalAmount() : "0.00") + ") is now available in your billing workspace.")
+                        .recipient(customer.getEmail().trim().toLowerCase())
+                        .recipientType("CUSTOMER")
+                        .channel(com.webliix.notifications.enums.NotificationChannel.IN_APP)
+                        .referenceType("INVOICE")
+                        .referenceId(saved.getId())
+                        .build());
             } catch (Exception ex) {
                 log.warn("Could not dispatch automated invoice HTML email to {}: {}", customer.getEmail(), ex.getMessage());
             }
@@ -417,8 +428,9 @@ public class InvoiceServiceImpl implements InvoiceService {
                         : (customer.getCompanyName() != null ? customer.getCompanyName() : "Valued Client");
                 String companyName = customer.getCompanyName() != null ? customer.getCompanyName() : customerName;
                 String currencyCode = (updatedInvoice.getProject() != null && updatedInvoice.getProject().getCurrency() != null && !updatedInvoice.getProject().getCurrency().isBlank())
-                        ? updatedInvoice.getProject().getCurrency() : "INR";
-                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : "₹";
+                        ? updatedInvoice.getProject().getCurrency()
+                        : com.webliix.crm.customer.service.CustomerMapper.resolveCurrency(customer.getPreferredCurrency(), customer.getCountry());
+                String currencySym = "USD".equalsIgnoreCase(currencyCode) ? "$" : ("EUR".equalsIgnoreCase(currencyCode) ? "€" : ("GBP".equalsIgnoreCase(currencyCode) ? "£" : "₹"));
 
                 java.util.Map<String, String> vars = new java.util.HashMap<>();
                 vars.put("CLIENT_NAME", customerName);
@@ -431,6 +443,15 @@ public class InvoiceServiceImpl implements InvoiceService {
                 vars.put("PORTAL_URL", "https://login.webliix.com/invoices");
 
                 emailService.sendTemplatedEmail("invoice-paid", customer.getEmail(), vars);
+                notificationService.createNotification(com.webliix.notifications.dto.CreateNotificationRequest.builder()
+                        .title("Payment Recorded: " + updatedInvoice.getInvoiceNumber())
+                        .message("Payment of " + currencySym + (req.getAmount() != null ? req.getAmount() : "0.00") + " has been credited to invoice " + updatedInvoice.getInvoiceNumber() + ".")
+                        .recipient(customer.getEmail().trim().toLowerCase())
+                        .recipientType("CUSTOMER")
+                        .channel(com.webliix.notifications.enums.NotificationChannel.IN_APP)
+                        .referenceType("INVOICE")
+                        .referenceId(updatedInvoice.getId())
+                        .build());
             } catch (Exception ex) {
                 log.warn("Failed to dispatch payment receipt email to {}: {}", customer.getEmail(), ex.getMessage());
             }

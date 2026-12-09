@@ -311,6 +311,13 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
                     et.setSampleVariables(meta.sampleVariables);
                     modified = true;
                 }
+                if (et.getHtmlContent() != null && et.getHtmlContent().contains("Automated notification from Webliix Hub")) {
+                    String cpHtml = emailTemplateRenderer.loadClasspathTemplate(key);
+                    if (cpHtml != null && !cpHtml.isBlank()) {
+                        et.setHtmlContent(cpHtml);
+                        modified = true;
+                    }
+                }
                 if (modified) {
                     emailTemplateRepository.save(et);
                 }

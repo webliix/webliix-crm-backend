@@ -270,4 +270,21 @@ public class EmailTemplateRenderer {
     private static boolean isNonBlank(String value) {
         return value != null && !value.isBlank();
     }
+
+    /**
+     * Converts plain multi-line text messages into clean HTML paragraphs/breaks for {{MESSAGE}},
+     * while preserving intentionally authored HTML markup.
+     */
+    public static String toEmailBodyHtml(String message) {
+        if (message == null || message.isBlank()) return "";
+        String trimmed = message.trim();
+        if (trimmed.matches("(?s).*<(?:p|div|br|table|ul|ol|h[1-6]|strong|em|a)\\b[^>]*>.*")) {
+            return trimmed;
+        }
+        String escaped = trimmed
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
+        return escaped.replace("\r\n", "<br/>").replace("\n", "<br/>");
+    }
 }

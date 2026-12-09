@@ -22,5 +22,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
 
     List<AuditLog> findTop100ByUserIdOrderByCreatedAtDesc(Long userId);
 
+    List<AuditLog> findTop25ByUserIdAndActionOrderByCreatedAtDesc(Long userId, AuditAction action);
+
     void deleteByCreatedAtBefore(LocalDateTime timestamp);
 }

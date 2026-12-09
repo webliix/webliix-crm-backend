@@ -18,6 +18,7 @@ public class InvoiceResponse {
     private Long projectId;
     private String projectName;
     private String projectCode;
+    private String currency;
     private LocalDate issueDate;
     private LocalDate dueDate;
     private BigDecimal subtotal;

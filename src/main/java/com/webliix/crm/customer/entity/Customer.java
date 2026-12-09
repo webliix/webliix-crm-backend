@@ -45,6 +45,12 @@ public class Customer {
 
     private String country;
 
+    @Column(name = "preferred_currency", length = 10)
+    private String preferredCurrency;
+
+    @Column(name = "timezone", length = 100)
+    private String timezone;
+
     @Column(name = "lifetime_value", precision = 19, scale = 2)
     private BigDecimal lifetimeValue;
 

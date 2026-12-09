@@ -14,6 +14,8 @@ public interface NotificationService {
 
     List<NotificationResponse> getNotificationsForUser(org.springframework.security.core.Authentication auth);
 
+    List<NotificationResponse> getUnreadNotificationsForUser(org.springframework.security.core.Authentication auth);
+
     List<NotificationResponse> getUnreadNotifications(String recipient);
 
     NotificationResponse getNotification(Long id);
@@ -21,6 +23,8 @@ public interface NotificationService {
     NotificationResponse markAsRead(Long id);
 
     void markAllAsRead(String recipient);
+
+    void markAllAsReadForUser(org.springframework.security.core.Authentication auth);
 
     NotificationDashboardResponse getDashboard();
 

@@ -1,12 +1,15 @@
 package com.webliix.notifications.scheduler;
 
+import com.webliix.crm.customer.service.CustomerMapper;
 import com.webliix.finance.entity.Invoice;
 import com.webliix.finance.enums.InvoiceStatus;
 import com.webliix.finance.repository.InvoiceRepository;
 import com.webliix.finance.entity.Quotation;
 import com.webliix.finance.repository.QuotationRepository;
+import com.webliix.notifications.repository.EmailTemplateRepository;
 import com.webliix.notifications.service.EmailService;
 import com.webliix.settings.service.SettingsCacheService;
+import com.webliix.settings.service.SystemSettingService;
 import com.webliix.tickets.entity.Ticket;
 import com.webliix.tickets.enums.TicketPriority;
 import com.webliix.tickets.enums.TicketStatus;
@@ -29,6 +32,8 @@ public class InvoiceReminderScheduler {
     private final TicketRepository ticketRepository;
     private final EmailService emailService;
     private final SettingsCacheService settingsCacheService;
+    private final SystemSettingService systemSettingService;
+    private final EmailTemplateRepository emailTemplateRepository;
 
     @Scheduled(cron = "0 0 9 * * *")
     public void sendInvoiceReminders() {
@@ -37,9 +42,16 @@ public class InvoiceReminderScheduler {
 
     public int runInvoiceRemindersNow() {
         log.info("Starting scheduled invoice reminder automation job");
-        boolean enabled = isJobEnabled("automation.invoice_reminders.enabled", "notify.invoice.overdue.scheduler");
+        boolean enabled = isJobEnabled(
+                "invoice_due",
+                "invoice-reminder",
+                "automation.invoice_reminders.enabled",
+                "notify.invoice.overdue.scheduler",
+                "notify.invoice.overdue.email",
+                "notify.global.email_enabled"
+        );
         if (!enabled) {
-            log.info("Invoice reminder job is paused in system settings. Skipping run.");
+            log.info("Invoice reminder job is disabled in system/notification settings or template is inactive. Skipping run.");
             return 0;
         }
 
@@ -55,9 +67,10 @@ public class InvoiceReminderScheduler {
                             String clientName = invoice.getCustomer().getContactPerson() != null && !invoice.getCustomer().getContactPerson().isBlank()
                                     ? invoice.getCustomer().getContactPerson()
                                     : (invoice.getCustomer().getCompanyName() != null ? invoice.getCustomer().getCompanyName() : "Valued Client");
-                            String invoiceCurrency = (invoice.getProject() != null && invoice.getProject().getCurrency() != null)
-                                    ? invoice.getProject().getCurrency() : "INR";
-                            String currencySym = "USD".equalsIgnoreCase(invoiceCurrency) ? "$" : "₹";
+                            String invoiceCurrency = (invoice.getProject() != null && invoice.getProject().getCurrency() != null && !invoice.getProject().getCurrency().isBlank())
+                                    ? invoice.getProject().getCurrency()
+                                    : CustomerMapper.resolveCurrency(invoice.getCustomer().getPreferredCurrency(), invoice.getCustomer().getCountry());
+                            String currencySym = currencySymbol(invoiceCurrency);
                             String amountFormatted = invoice.getTotalAmount() != null
                                     ? currencySym + invoice.getTotalAmount().toPlainString()
                                     : currencySym + "0.00";
@@ -91,7 +104,14 @@ public class InvoiceReminderScheduler {
 
     public int runQuotationRemindersNow() {
         log.info("Starting scheduled quotation follow-up automation job");
-        boolean enabled = isJobEnabled("automation.quotation_reminders.enabled", "notify.quotation.scheduler");
+        boolean enabled = isJobEnabled(
+                "invoice_due",
+                "quotation-sent",
+                "automation.quotation_reminders.enabled",
+                "notify.quotation.scheduler",
+                "notify.quotation.sent.email",
+                "notify.global.email_enabled"
+        );
         if (!enabled) {
             log.info("Quotation follow-up job is paused in system settings. Skipping run.");
             return 0;
@@ -106,12 +126,17 @@ public class InvoiceReminderScheduler {
                         String clientName = quotation.getCustomer().getContactPerson() != null && !quotation.getCustomer().getContactPerson().isBlank()
                                 ? quotation.getCustomer().getContactPerson()
                                 : (quotation.getCustomer().getCompanyName() != null ? quotation.getCustomer().getCompanyName() : "Valued Client");
+                        String quoteCurrency = CustomerMapper.resolveCurrency(
+                                quotation.getCustomer().getPreferredCurrency(),
+                                quotation.getCustomer().getCountry()
+                        );
+                        String quoteSym = currencySymbol(quoteCurrency);
 
                         java.util.Map<String, String> vars = new java.util.HashMap<>();
                         vars.put("CLIENT_NAME", clientName);
                         vars.put("COMPANY_NAME", quotation.getCustomer().getCompanyName() != null ? quotation.getCustomer().getCompanyName() : clientName);
                         vars.put("QUOTATION_NUMBER", quotation.getQuotationNumber());
-                        vars.put("TOTAL_AMOUNT", quotation.getTotalAmount() != null ? "₹" + quotation.getTotalAmount().toPlainString() : "See Portal");
+                        vars.put("TOTAL_AMOUNT", quotation.getTotalAmount() != null ? quoteSym + quotation.getTotalAmount().toPlainString() : "See Portal");
                         vars.put("VALID_DATE", quotation.getValidTill().toString());
                         vars.put("PORTAL_URL", "https://login.webliix.com");
 
@@ -134,7 +159,12 @@ public class InvoiceReminderScheduler {
 
     public int runTicketEscalationNow() {
         log.info("Starting ticket SLA check and stale ticket escalation job");
-        boolean enabled = isJobEnabled("automation.ticket_escalation.enabled", "notify.ticket.scheduler");
+        boolean enabled = isJobEnabled(
+                "ticket_assigned",
+                null,
+                "automation.ticket_escalation.enabled",
+                "notify.ticket.scheduler"
+        );
         if (!enabled) {
             log.info("Ticket escalation job is paused in system settings.");
             return 0;
@@ -162,15 +192,29 @@ public class InvoiceReminderScheduler {
         log.info("Weekly financial overdue summary completed.");
     }
 
-    private boolean isJobEnabled(String primaryKey, String secondaryKey) {
-        var s1 = settingsCacheService.getByKey(primaryKey);
-        if (s1 != null && s1.getSettingValue() != null) {
-            return "true".equalsIgnoreCase(s1.getSettingValue().trim());
+    private boolean isJobEnabled(String notificationRuleKey, String templateKey, String... keys) {
+        if (!systemSettingService.isEmailDispatchRuleEnabled(notificationRuleKey, keys)) {
+            return false;
         }
-        var s2 = settingsCacheService.getByKey(secondaryKey);
-        if (s2 != null && s2.getSettingValue() != null) {
-            return "true".equalsIgnoreCase(s2.getSettingValue().trim());
+        if (templateKey != null && !templateKey.isBlank()) {
+            boolean templateActive = emailTemplateRepository.findByTemplateKey(templateKey)
+                    .map(t -> Boolean.TRUE.equals(t.getIsActive()))
+                    .orElse(true);
+            if (!templateActive) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private String currencySymbol(String code) {
+        if (code == null) return "₹";
+        return switch (code.trim().toUpperCase()) {
+            case "USD", "CAD", "AUD", "SGD" -> "$";
+            case "EUR" -> "€";
+            case "GBP" -> "£";
+            case "AED" -> "AED ";
+            default -> "₹";
+        };
     }
 }

@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.webliix.security.service.UserSessionService userSessionService;
+    private final com.webliix.security.repository.UserRepository userRepository;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -92,5 +94,71 @@ public class AuthController {
         }
         authService.changePassword(userDetails.getUsername(), request);
         return ResponseEntity.ok(ApiResponse.<Void>builder().success(true).message("Password changed successfully").build());
+    }
+
+    @GetMapping("/sessions")
+    @com.webliix.security.annotation.RequirePermission(anyOf = {"DASHBOARD_VIEW", "EMPLOYEE_PORTAL_ACCESS", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<java.util.List<UserSessionResponse>>> getActiveSessions(
+            Authentication auth,
+            HttpServletRequest servletRequest
+    ) {
+        var user = resolveAuthenticatedUser(auth);
+        String currentSessionId = servletRequest != null ? (String) servletRequest.getAttribute("CURRENT_SESSION_ID") : null;
+        var sessions = userSessionService.getActiveSessions(user.getId(), currentSessionId);
+        return ResponseEntity.ok(ApiResponse.<java.util.List<UserSessionResponse>>builder()
+                .success(true)
+                .message("Active sessions fetched")
+                .data(sessions)
+                .build());
+    }
+
+    @DeleteMapping("/sessions/{id:[0-9]+}")
+    @com.webliix.security.annotation.RequirePermission(anyOf = {"DASHBOARD_VIEW", "EMPLOYEE_PORTAL_ACCESS", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<Void>> revokeSession(
+            @PathVariable Long id,
+            Authentication auth
+    ) {
+        var user = resolveAuthenticatedUser(auth);
+        userSessionService.revokeSession(user.getId(), id);
+        return ResponseEntity.ok(ApiResponse.<Void>builder()
+                .success(true)
+                .message("Session terminated successfully")
+                .build());
+    }
+
+    @DeleteMapping("/sessions/others")
+    @com.webliix.security.annotation.RequirePermission(anyOf = {"DASHBOARD_VIEW", "EMPLOYEE_PORTAL_ACCESS", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<Integer>> revokeOtherSessions(
+            Authentication auth,
+            HttpServletRequest servletRequest
+    ) {
+        var user = resolveAuthenticatedUser(auth);
+        String currentSessionId = servletRequest != null ? (String) servletRequest.getAttribute("CURRENT_SESSION_ID") : null;
+        int revoked = userSessionService.revokeOtherSessions(user.getId(), currentSessionId);
+        return ResponseEntity.ok(ApiResponse.<Integer>builder()
+                .success(true)
+                .message("Terminated " + revoked + " other active session(s)")
+                .data(revoked)
+                .build());
+    }
+
+    @GetMapping("/login-activity")
+    @com.webliix.security.annotation.RequirePermission(anyOf = {"DASHBOARD_VIEW", "EMPLOYEE_PORTAL_ACCESS", "CLIENT_PORTAL_ACCESS"})
+    public ResponseEntity<ApiResponse<java.util.List<LoginActivityResponse>>> getLoginActivity(Authentication auth) {
+        var user = resolveAuthenticatedUser(auth);
+        var activity = userSessionService.getRecentLoginActivity(user.getId());
+        return ResponseEntity.ok(ApiResponse.<java.util.List<LoginActivityResponse>>builder()
+                .success(true)
+                .message("Login activity fetched")
+                .data(activity)
+                .build());
+    }
+
+    private com.webliix.security.entity.User resolveAuthenticatedUser(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Unauthenticated");
+        }
+        return userRepository.findByEmail(auth.getName().trim().toLowerCase())
+                .orElseThrow(() -> new com.webliix.shared.exceptions.ResourceNotFoundException("User not found"));
     }
 }

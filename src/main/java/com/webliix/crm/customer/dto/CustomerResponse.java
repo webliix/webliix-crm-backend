@@ -21,6 +21,8 @@ public class CustomerResponse {
     private String city;
     private String state;
     private String country;
+    private String preferredCurrency;
+    private String timezone;
     private BigDecimal lifetimeValue;
     private LocalDate customerSince;
     private Boolean active;

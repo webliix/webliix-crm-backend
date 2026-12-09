@@ -77,6 +77,16 @@ public class SecurityConfig {
     }
 
     @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<com.webliix.audit.filter.AuditHttpFilter> auditHttpFilterRegistration(
+            com.webliix.audit.filter.AuditHttpFilter filter) {
+        // Prevent Spring Boot from auto-registering AuditHttpFilter outside SecurityFilterChain,
+        // where SecurityContextHolder has already been cleared (which caused "anonymous" audit logs).
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     public DaoAuthenticationProvider authenticationProvider() {
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
         authProvider.setUserDetailsService(userDetailsService);

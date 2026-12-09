@@ -28,6 +28,10 @@ public class CreateCustomerRequest {
 
     private String country;
 
+    private String preferredCurrency;
+
+    private String timezone;
+
     private BigDecimal lifetimeValue;
 
     private LocalDate customerSince;

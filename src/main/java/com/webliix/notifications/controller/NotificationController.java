@@ -128,8 +128,9 @@ public class NotificationController {
                 throw new AccessDeniedException("Cannot inspect unread count of other users");
             }
         }
-        String target = recipient != null ? recipient : (authentication != null ? authentication.getName() : "ALL");
-        List<NotificationResponse> unread = notificationService.getUnreadNotifications(target);
+        List<NotificationResponse> unread = (recipient != null)
+                ? notificationService.getUnreadNotifications(recipient)
+                : notificationService.getUnreadNotificationsForUser(authentication);
         int count = unread != null ? unread.size() : 0;
         return ResponseEntity.ok(ApiResponse.<Integer>builder()
                 .success(true)
@@ -189,10 +190,11 @@ public class NotificationController {
                 throw new AccessDeniedException("Cannot mark notifications as read for other users");
             }
         }
-        String targetRecipient = (recipient != null && !recipient.isBlank() && !"read-all".equalsIgnoreCase(recipient))
-                ? recipient
-                : (authentication != null ? authentication.getName() : "");
-        notificationService.markAllAsRead(targetRecipient);
+        if (recipient != null && !recipient.isBlank() && !"read-all".equalsIgnoreCase(recipient)) {
+            notificationService.markAllAsRead(recipient);
+        } else {
+            notificationService.markAllAsReadForUser(authentication);
+        }
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .success(true)
                 .message("All notifications marked as read")
