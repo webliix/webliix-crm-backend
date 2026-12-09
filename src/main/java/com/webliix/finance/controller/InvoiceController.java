@@ -65,6 +65,26 @@ public class InvoiceController {
         return ResponseEntity.ok(ApiResponse.<InvoiceResponse>builder().success(true).message("Invoice updated").data(response).build());
     }
 
+    @PatchMapping("/{id:[0-9]+}/currency")
+    @RequirePermission("INVOICES_EDIT")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> updateCurrency(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        String currency = body.get("currency") != null ? String.valueOf(body.get("currency")) : "INR";
+        BigDecimal rate = null;
+        if (body.get("exchangeRateToInr") != null) {
+            try {
+                rate = new BigDecimal(String.valueOf(body.get("exchangeRateToInr")));
+            } catch (NumberFormatException ignored) {}
+        }
+        InvoiceResponse response = invoiceService.updateInvoiceCurrency(id, currency, rate);
+        return ResponseEntity.ok(ApiResponse.<InvoiceResponse>builder()
+                .success(true)
+                .message("Invoice currency updated")
+                .data(response)
+                .build());
+    }
+
     @DeleteMapping("/{id:[0-9]+}")
     @RequirePermission("INVOICES_DELETE")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
@@ -175,6 +195,16 @@ public class InvoiceController {
                 .success(true)
                 .message("FX exchange rates updated")
                 .data(currencyConversionService.updateExchangeRates(parsedRates, autoFetch))
+                .build());
+    }
+
+    @PostMapping("/exchange-rates/refresh")
+    @RequirePermission(anyOf = {"SETTINGS_MANAGE", "INVOICES_EDIT"})
+    public ResponseEntity<ApiResponse<Map<String, Object>>> refreshExchangeRates() {
+        return ResponseEntity.ok(ApiResponse.<Map<String, Object>>builder()
+                .success(true)
+                .message("Live market FX rates refreshed from ECB")
+                .data(currencyConversionService.refreshLiveMarketRates())
                 .build());
     }
 }

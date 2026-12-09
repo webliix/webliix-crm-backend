@@ -122,8 +122,8 @@ ALTER TABLE leads
     ALTER COLUMN notes TYPE TEXT;
 
 -- 5. Ensure staff department roles can access the Employee Portal cleanly
-INSERT INTO role_permissions (role_id, permission_id, scope_type)
-SELECT r.id, p.id, 'OWN'
+INSERT INTO role_permissions (role_id, permission_id, scope, created_at)
+SELECT r.id, p.id, 'OWN', CURRENT_TIMESTAMP
 FROM roles r
 JOIN permissions p ON p.code = 'EMPLOYEE_PORTAL_ACCESS'
 WHERE UPPER(r.name) IN ('MANAGER', 'HR', 'ACCOUNTS', 'SALES', 'SUPPORT', 'MARKETING')

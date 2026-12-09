@@ -18,6 +18,8 @@ public interface InvoiceService {
 
     InvoiceResponse updateInvoice(Long id, CreateInvoiceRequest req);
 
+    InvoiceResponse updateInvoiceCurrency(Long id, String currency, java.math.BigDecimal customRateToInr);
+
     void deleteInvoice(Long id);
 
     Page<InvoiceResponse> searchInvoices(String keyword, Pageable pageable);

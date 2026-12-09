@@ -107,7 +107,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoice.getPendingAmount() == null) {
             invoice.setPendingAmount(invoice.getTotalAmount());
         }
-        applyCurrencyAndConversionSnapshot(invoice, req.getCurrency());
+        applyCurrencyAndConversionSnapshot(invoice, req.getCurrency(), req.getExchangeRateToInr());
         Invoice saved = invoiceRepository.save(invoice);
 
         // Automated Invoice Notification Email to Customer (via editable Settings template)
@@ -255,73 +255,125 @@ public class InvoiceServiceImpl implements InvoiceService {
     public InvoiceResponse updateInvoice(Long id, CreateInvoiceRequest req) {
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found with id: " + id));
-        Invoice updated = InvoiceMapper.toEntity(req);
-        updated.setId(invoice.getId());
-        updated.setInvoiceNumber(invoice.getInvoiceNumber());
+
         if (req.getCustomerId() != null) {
             Customer customer = customerRepository.findById(req.getCustomerId())
                     .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + req.getCustomerId()));
-            updated.setCustomer(customer);
-        } else {
-            updated.setCustomer(invoice.getCustomer());
+            invoice.setCustomer(customer);
         }
         if (req.getProjectId() != null) {
             Project project = projectRepository.findById(req.getProjectId())
                     .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + req.getProjectId()));
-            updated.setProject(project);
-        } else {
-            updated.setProject(invoice.getProject());
+            invoice.setProject(project);
+        }
+        if (req.getIssueDate() != null) {
+            invoice.setIssueDate(req.getIssueDate());
+        }
+        if (req.getDueDate() != null) {
+            invoice.setDueDate(req.getDueDate());
+        }
+        if (req.getNotes() != null) {
+            invoice.setNotes(req.getNotes());
+        }
+
+        if (req.getItems() != null) {
+            if (invoice.getItems() == null) {
+                invoice.setItems(new java.util.ArrayList<>());
+            } else {
+                invoice.getItems().clear();
+            }
+            BigDecimal subtotal = BigDecimal.ZERO;
+            for (var i : req.getItems()) {
+                BigDecimal qty = i.getQuantity() != null ? BigDecimal.valueOf(i.getQuantity()) : BigDecimal.ZERO;
+                BigDecimal price = i.getUnitPrice() != null ? i.getUnitPrice() : BigDecimal.ZERO;
+                BigDecimal lineTotal = price.multiply(qty);
+                subtotal = subtotal.add(lineTotal);
+                invoice.getItems().add(com.webliix.finance.entity.InvoiceItem.builder()
+                        .itemName(i.getItemName())
+                        .description(i.getDescription())
+                        .quantity(i.getQuantity())
+                        .unitPrice(price)
+                        .totalPrice(lineTotal)
+                        .invoice(invoice)
+                        .build());
+            }
+            invoice.setSubtotal(subtotal);
+            BigDecimal tax = req.getTaxAmount() != null ? req.getTaxAmount()
+                    : (invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO);
+            BigDecimal discount = req.getDiscountAmount() != null ? req.getDiscountAmount()
+                    : (invoice.getDiscountAmount() != null ? invoice.getDiscountAmount() : BigDecimal.ZERO);
+            invoice.setTaxAmount(tax);
+            invoice.setDiscountAmount(discount);
+            invoice.setTotalAmount(subtotal.add(tax).subtract(discount));
+        } else if (req.getTaxAmount() != null || req.getDiscountAmount() != null) {
+            BigDecimal subtotal = invoice.getSubtotal() != null ? invoice.getSubtotal()
+                    : (invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO);
+            BigDecimal tax = req.getTaxAmount() != null ? req.getTaxAmount()
+                    : (invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO);
+            BigDecimal discount = req.getDiscountAmount() != null ? req.getDiscountAmount()
+                    : (invoice.getDiscountAmount() != null ? invoice.getDiscountAmount() : BigDecimal.ZERO);
+            invoice.setTaxAmount(tax);
+            invoice.setDiscountAmount(discount);
+            invoice.setTotalAmount(subtotal.add(tax).subtract(discount));
         }
 
         if (req.getStatus() != null && !req.getStatus().isBlank()) {
             try {
-                updated.setStatus(com.webliix.finance.enums.InvoiceStatus.valueOf(req.getStatus().toUpperCase()));
-            } catch (Exception ex) {
-                updated.setStatus(invoice.getStatus());
-            }
-        } else {
-            updated.setStatus(invoice.getStatus());
+                invoice.setStatus(com.webliix.finance.enums.InvoiceStatus.valueOf(req.getStatus().toUpperCase()));
+            } catch (Exception ignored) {}
         }
 
         if (req.getPaidAmount() != null) {
-            updated.setPaidAmount(req.getPaidAmount());
-        } else if (invoice.getPaidAmount() != null) {
-            updated.setPaidAmount(invoice.getPaidAmount());
-        } else {
-            updated.setPaidAmount(BigDecimal.ZERO);
+            invoice.setPaidAmount(req.getPaidAmount());
+        } else if (invoice.getPaidAmount() == null) {
+            invoice.setPaidAmount(BigDecimal.ZERO);
         }
 
-        if (updated.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID) {
-            if (updated.getPaidAmount() == null || updated.getPaidAmount().compareTo(BigDecimal.ZERO) == 0) {
-                updated.setPaidAmount(updated.getTotalAmount());
+        if (invoice.getStatus() == com.webliix.finance.enums.InvoiceStatus.PAID) {
+            if (invoice.getPaidAmount() == null || invoice.getPaidAmount().compareTo(BigDecimal.ZERO) == 0) {
+                invoice.setPaidAmount(invoice.getTotalAmount());
             }
-            updated.setPendingAmount(BigDecimal.ZERO);
-            if (updated.getTransactionReference() == null) {
-                updated.setTransactionReference("TXN-" + updated.getInvoiceNumber());
+            invoice.setPendingAmount(BigDecimal.ZERO);
+            if (invoice.getTransactionReference() == null) {
+                invoice.setTransactionReference("TXN-" + invoice.getInvoiceNumber());
             }
-            if (updated.getPaidDate() == null) {
-                updated.setPaidDate(java.time.LocalDate.now());
+            if (invoice.getPaidDate() == null) {
+                invoice.setPaidDate(java.time.LocalDate.now());
             }
-        } else if (updated.getTotalAmount() != null) {
-            BigDecimal pending = updated.getTotalAmount().subtract(updated.getPaidAmount() != null ? updated.getPaidAmount() : BigDecimal.ZERO);
-            updated.setPendingAmount(pending.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : pending);
+        } else if (invoice.getTotalAmount() != null) {
+            BigDecimal pending = invoice.getTotalAmount().subtract(invoice.getPaidAmount() != null ? invoice.getPaidAmount() : BigDecimal.ZERO);
+            invoice.setPendingAmount(pending.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : pending);
         }
 
-        updated.setCreatedAt(invoice.getCreatedAt());
-        updated.setUpdatedAt(LocalDateTime.now());
-        updated.setExchangeRateToInr(invoice.getExchangeRateToInr());
-        updated.setExchangeRateDate(invoice.getExchangeRateDate());
-        updated.setExchangeRateSource(invoice.getExchangeRateSource());
+        String previousCurrency = invoice.getCurrency();
         String targetCurrency = (req.getCurrency() != null && !req.getCurrency().isBlank())
                 ? req.getCurrency().trim().toUpperCase()
                 : invoice.getCurrency();
-        if (targetCurrency != null && invoice.getCurrency() != null && !targetCurrency.equalsIgnoreCase(invoice.getCurrency())) {
-            updated.setExchangeRateToInr(null);
-            updated.setExchangeRateDate(null);
-            updated.setExchangeRateSource(null);
+        if (targetCurrency != null && previousCurrency != null && !targetCurrency.equalsIgnoreCase(previousCurrency)) {
+            invoice.setExchangeRateToInr(null);
+            invoice.setExchangeRateDate(null);
+            invoice.setExchangeRateSource(null);
         }
-        applyCurrencyAndConversionSnapshot(updated, targetCurrency);
-        Invoice saved = invoiceRepository.save(updated);
+
+        invoice.setUpdatedAt(LocalDateTime.now());
+        applyCurrencyAndConversionSnapshot(invoice, targetCurrency, req.getExchangeRateToInr());
+        Invoice saved = invoiceRepository.save(invoice);
+        return InvoiceMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(value = {"invoiceDashboard", "revenueStatistics"}, allEntries = true)
+    public InvoiceResponse updateInvoiceCurrency(Long id, String currency, BigDecimal customRateToInr) {
+        Invoice invoice = invoiceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found with id: " + id));
+        String normalized = com.webliix.finance.service.CurrencyConversionService.normalizeCurrencyCode(currency);
+        invoice.setExchangeRateToInr(null);
+        invoice.setExchangeRateDate(null);
+        invoice.setExchangeRateSource(null);
+        invoice.setUpdatedAt(LocalDateTime.now());
+        applyCurrencyAndConversionSnapshot(invoice, normalized, customRateToInr);
+        Invoice saved = invoiceRepository.save(invoice);
         return InvoiceMapper.toResponse(saved);
     }
 
@@ -440,7 +492,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaymentMethod(req.getPaymentMethod() != null ? req.getPaymentMethod() : "BANK_TRANSFER");
         invoice.setPaidDate(req.getPaymentDate() != null ? req.getPaymentDate() : java.time.LocalDate.now());
         invoice.setUpdatedAt(LocalDateTime.now());
-        applyCurrencyAndConversionSnapshot(invoice, null);
+        applyCurrencyAndConversionSnapshot(invoice, null, null);
         Invoice updatedInvoice = invoiceRepository.save(invoice);
 
         com.webliix.finance.enums.PaymentMethod pm = com.webliix.finance.enums.PaymentMethod.BANK_TRANSFER;
@@ -529,11 +581,19 @@ public class InvoiceServiceImpl implements InvoiceService {
         return "INR";
     }
 
-    private void applyCurrencyAndConversionSnapshot(Invoice invoice, String requestedCurrency) {
+    private void applyCurrencyAndConversionSnapshot(Invoice invoice, String requestedCurrency, BigDecimal customRate) {
         String code = resolveEffectiveCurrency(invoice, requestedCurrency);
         invoice.setCurrency(code);
 
-        if (invoice.getExchangeRateToInr() == null || invoice.getExchangeRateToInr().compareTo(BigDecimal.ZERO) <= 0) {
+        if ("INR".equals(code)) {
+            invoice.setExchangeRateToInr(BigDecimal.ONE.setScale(6, java.math.RoundingMode.HALF_UP));
+            invoice.setExchangeRateDate(java.time.LocalDate.now());
+            invoice.setExchangeRateSource("Base Currency (INR)");
+        } else if (customRate != null && customRate.compareTo(BigDecimal.ZERO) > 0) {
+            invoice.setExchangeRateToInr(customRate.setScale(6, java.math.RoundingMode.HALF_UP));
+            invoice.setExchangeRateDate(java.time.LocalDate.now());
+            invoice.setExchangeRateSource("Custom Transaction Rate");
+        } else if (invoice.getExchangeRateToInr() == null || invoice.getExchangeRateToInr().compareTo(BigDecimal.ZERO) <= 0) {
             var rateRes = currencyConversionService.resolveRateToInr(code);
             invoice.setExchangeRateToInr(rateRes.rateToInr());
             invoice.setExchangeRateDate(rateRes.rateDate());

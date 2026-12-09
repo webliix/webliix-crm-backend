@@ -159,6 +159,23 @@ public class CurrencyConversionService {
         return getExchangeRatesSnapshot();
     }
 
+    @Transactional
+    public Map<String, Object> refreshLiveMarketRates() {
+        liveRateCache.clear();
+        for (String code : SUPPORTED_CURRENCIES) {
+            if ("INR".equals(code)) continue;
+            CachedRate live = fetchLiveRate(code);
+            if (live != null) {
+                liveRateCache.put(code, live);
+                BigDecimal persisted = live.rate().setScale(4, RoundingMode.HALF_UP);
+                upsertSetting("currency.rate." + code + "_TO_INR", persisted.toPlainString(), "NUMBER",
+                        code + " to INR Exchange Rate (" + live.source() + ")");
+            }
+        }
+        settingsCacheService.reloadCache();
+        return getExchangeRatesSnapshot();
+    }
+
     private CachedRate fetchLiveRate(String currencyCode) {
         // AED is pegged to USD at 3.6725; Frankfurter supports USD/EUR/GBP/AUD/CAD/SGD -> INR directly.
         try {

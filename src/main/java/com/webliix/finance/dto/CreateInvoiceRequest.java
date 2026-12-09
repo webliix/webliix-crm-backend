@@ -11,6 +11,7 @@ public class CreateInvoiceRequest {
     private Long customerId;
     private Long projectId;
     private String currency;
+    private BigDecimal exchangeRateToInr;
     private LocalDate issueDate;
     private LocalDate dueDate;
     private List<CreateInvoiceItemRequest> items;

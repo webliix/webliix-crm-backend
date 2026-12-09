@@ -312,6 +312,15 @@ public class PlatformFixesVerificationTest {
 
         var rev = revenueStatisticsService.getRevenueStatistics();
         assertTrue(rev.getTotalRevenue().compareTo(new java.math.BigDecimal("1000")) > 0);
+
+        // Partial currency/rate update must preserve line items & totals
+        var updatedCur = invoiceService.updateInvoiceCurrency(created.getId(), "EUR", new java.math.BigDecimal("95.00"));
+        assertEquals("EUR", updatedCur.getCurrency());
+        assertEquals(0, new java.math.BigDecimal("100.00").compareTo(updatedCur.getTotalAmount()));
+        assertEquals(0, new java.math.BigDecimal("95.000000").compareTo(updatedCur.getExchangeRateToInr()));
+        assertEquals(0, new java.math.BigDecimal("9500.00").compareTo(updatedCur.getInrTotalAmount()));
+        assertNotNull(updatedCur.getItems());
+        assertEquals(1, updatedCur.getItems().size());
     }
 
     @Test
