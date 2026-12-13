@@ -16,6 +16,8 @@ public interface JobService {
 
     JobOpeningDto updateOpening(Long id, CreateJobOpeningRequest request);
 
+    JobOpeningDto toggleOpeningActive(Long id);
+
     void deleteOpening(Long id);
 
     JobApplicationDto submitApplication(SubmitJobApplicationRequest request);
@@ -25,6 +27,8 @@ public interface JobService {
     JobApplicationDto getApplicationById(Long id);
 
     JobApplicationDto updateApplicationStatus(Long id, UpdateJobApplicationStatusRequest request);
+
+    void sendEmailToApplicant(Long applicationId, SendJobApplicantEmailRequest request);
 
     void deleteApplication(Long id);
 }

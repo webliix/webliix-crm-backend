@@ -128,8 +128,8 @@ public class NotificationServiceImpl implements NotificationService {
     private boolean filterClientSafe(Notification n) {
         String ref = n.getReferenceType() != null ? n.getReferenceType().toUpperCase() : "";
         String recType = n.getRecipientType() != null ? n.getRecipientType().toUpperCase() : "";
-        return !"LEAD".equals(ref) && !"PAYROLL".equals(ref) && !"REVIEW".equals(ref) && !"NEWSLETTER".equals(ref)
-                && !"ADMIN".equals(recType) && !"EMPLOYEE".equals(recType) && !"STAFF".equals(recType);
+        return !"LEAD".equals(ref) && !"JOB_APPLICATION".equals(ref) && !"PAYROLL".equals(ref) && !"REVIEW".equals(ref) && !"NEWSLETTER".equals(ref)
+                && !"ADMIN".equals(recType) && !"EMPLOYEE".equals(recType) && !"STAFF".equals(recType) && !"HR".equals(recType);
     }
 
     @Override

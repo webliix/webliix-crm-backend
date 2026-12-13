@@ -9,6 +9,10 @@ import java.util.List;
 @Repository
 public interface JobOpeningRepository extends JpaRepository<JobOpening, Long> {
 
+    List<JobOpening> findByActiveTrueOrderByDisplayOrderAscCreatedAtDesc();
+
+    List<JobOpening> findAllByOrderByDisplayOrderAscCreatedAtDesc();
+
     List<JobOpening> findByActiveTrueOrderByCreatedAtDesc();
 
     List<JobOpening> findAllByOrderByCreatedAtDesc();

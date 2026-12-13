@@ -32,4 +32,12 @@ public class SubmitJobApplicationRequest {
     private String message;
     private String payoutMethod;
     private String payoutDetails;
+    private String clientLead;
+    private Boolean agreementAccepted;
+
+    // Anti-bot protection fields (aligned with PublicLeadController)
+    private String honeypot;
+    private Long submissionTimestamp;
+    private String humanCheckAnswer;
+    private String humanCheckExpected;
 }

@@ -38,6 +38,16 @@ public class JobOpening {
     @Column(columnDefinition = "TEXT")
     private String requirements;
 
+    @Column(name = "application_type", nullable = false)
+    @Builder.Default
+    private String applicationType = "job";
+
+    private String compensation;
+
+    @Column(name = "display_order", nullable = false)
+    @Builder.Default
+    private Integer displayOrder = 0;
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean active = true;

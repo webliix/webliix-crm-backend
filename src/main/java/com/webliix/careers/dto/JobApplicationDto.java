@@ -24,6 +24,8 @@ public class JobApplicationDto {
     private String message;
     private String payoutMethod;
     private String payoutDetails;
+    private String clientLead;
+    private Boolean agreementAccepted;
     private String status;
     private String notes;
     private LocalDateTime createdAt;

@@ -18,6 +18,9 @@ public class JobOpeningDto {
     private String experience;
     private String description;
     private String requirements;
+    private String applicationType;
+    private String compensation;
+    private Integer displayOrder;
     private Boolean active;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

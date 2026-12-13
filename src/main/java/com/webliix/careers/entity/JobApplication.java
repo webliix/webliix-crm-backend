@@ -55,6 +55,13 @@ public class JobApplication {
     @Column(name = "payout_details", columnDefinition = "TEXT")
     private String payoutDetails;
 
+    @Column(name = "client_lead", columnDefinition = "TEXT")
+    private String clientLead;
+
+    @Column(name = "agreement_accepted", nullable = false)
+    @Builder.Default
+    private Boolean agreementAccepted = false;
+
     @Column(nullable = false)
     @Builder.Default
     private String status = "NEW"; // NEW, REVIEWING, SHORTLISTED, REJECTED, HIRED

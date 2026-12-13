@@ -55,8 +55,13 @@ public class PublicLeadEventListener {
             String leadTitle = (event.getServiceRequested() != null ? event.getServiceRequested() : "Public Lead")
                     + " Inquiry - " + event.getContactPerson();
 
-            String notifMessage = "New lead captured from website (" + (event.getServiceRequested() != null ? event.getServiceRequested() : "General") + "). "
-                    + "Email: " + event.getEmail() + (event.getPhone() != null ? ", Phone: " + event.getPhone() : "");
+            String fullReqText = (event.getRequirements() != null && !event.getRequirements().isBlank())
+                    ? event.getRequirements().trim()
+                    : "No detailed notes provided";
+            String notifMessage = "New lead from website (" + (event.getServiceRequested() != null ? event.getServiceRequested() : "General") + ") — "
+                    + "Email: " + event.getEmail()
+                    + (event.getPhone() != null && !event.getPhone().isBlank() ? ", Phone: " + event.getPhone() : "")
+                    + "\nMessage: " + fullReqText;
 
             CreateNotificationRequest notifRequest = CreateNotificationRequest.builder()
                     .title(leadTitle)

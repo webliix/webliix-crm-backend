@@ -279,7 +279,7 @@ public class LeadServiceImpl implements LeadService {
 
     private String sanitize(String input) {
         if (input == null) return "";
-        return input.replaceAll("<[^>]*>", "").trim();
+        return input.replaceAll("(?i)</?[a-z][a-z0-9]*(?:\\s[^>]*)?>", "").trim();
     }
 
     @Override

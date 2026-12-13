@@ -74,6 +74,18 @@ public class JobController {
                 .build());
     }
 
+    @PatchMapping("/{id}/toggle-active")
+    @PreAuthorize("hasAnyAuthority('JOBS_MANAGE', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_HR')")
+    @RequirePermission("JOBS_MANAGE")
+    public ResponseEntity<ApiResponse<JobOpeningDto>> toggleOpeningActive(@PathVariable Long id) {
+        JobOpeningDto updated = jobService.toggleOpeningActive(id);
+        return ResponseEntity.ok(ApiResponse.<JobOpeningDto>builder()
+                .success(true)
+                .message("Job opening status updated")
+                .data(updated)
+                .build());
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('JOBS_MANAGE', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN')")
     @RequirePermission("JOBS_MANAGE")
@@ -126,6 +138,19 @@ public class JobController {
                 .success(true)
                 .message("Application status updated to " + updated.getStatus())
                 .data(updated)
+                .build());
+    }
+
+    @PostMapping("/applications/{id}/send-email")
+    @PreAuthorize("hasAnyAuthority('JOBS_MANAGE', 'EMAIL_TEMPLATES_MANAGE', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_HR')")
+    @RequirePermission("JOBS_MANAGE")
+    public ResponseEntity<ApiResponse<Void>> sendEmailToApplicant(
+            @PathVariable Long id,
+            @Valid @RequestBody SendJobApplicantEmailRequest request) {
+        jobService.sendEmailToApplicant(id, request);
+        return ResponseEntity.ok(ApiResponse.<Void>builder()
+                .success(true)
+                .message("Email dispatched to applicant successfully")
                 .build());
     }
 

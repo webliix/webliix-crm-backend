@@ -138,11 +138,19 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
         ));
         DEFAULT_TEMPLATES.put("job-application-received", new TemplateMeta(
                 "AUTOMATED",
-                "Application Received - Careers at Webliix",
-                "Automated confirmation sent to candidate upon submitting resume",
-                "{{NAME}}, {{DESIGNATION}}, {{DEPARTMENT}}",
-                "noreply@webliix.com",
+                "Application Received ({{DESIGNATION}}) – Careers at Webliix",
+                "Automated confirmation sent to career/job/internship applicant upon submitting application",
+                "{{NAME}}, {{DESIGNATION}}, {{JOB_TITLE}}, {{DEPARTMENT}}, {{EXPERIENCE}}, {{LOCATION}}, {{PORTFOLIO_URL}}, {{RESUME_LINK}}, {{MESSAGE}}, {{DATE}}",
+                "careers@webliix.com",
                 "Webliix Careers"
+        ));
+        DEFAULT_TEMPLATES.put("partner-application-received", new TemplateMeta(
+                "AUTOMATED",
+                "Partner Registration Received ({{DESIGNATION}}) – Webliix Partner Network",
+                "Automated confirmation sent to Strategic Growth & Referral Partner applicant",
+                "{{NAME}}, {{DESIGNATION}}, {{JOB_TITLE}}, {{LOCATION}}, {{PAYOUT_METHOD}}, {{PAYOUT_DETAILS}}, {{CLIENT_LEAD}}, {{MESSAGE}}, {{DATE}}",
+                "contact@webliix.com",
+                "Webliix Partner Network"
         ));
 
         // --- SUPPORT EMAILS (Inquiries, Veytable & Helpdesk) ---
@@ -195,6 +203,14 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
                 "{{LEAD_NAME}}, {{NAME}}, {{CLIENT_NAME}}, {{COMPANY_NAME}}, {{SUBJECT}}, {{MESSAGE}}, {{CTA_TEXT}}, {{CTA_URL}}",
                 "contact@webliix.com",
                 "Webliix Solutions"
+        ));
+        DEFAULT_TEMPLATES.put("job-direct-message", new TemplateMeta(
+                "MANUAL",
+                "Update regarding your {{APPLICATION_TYPE}} application ({{POSITION}}) – Webliix",
+                "Direct email sent from CRM Jobs section to Career candidates or Growth Partners",
+                "{{NAME}}, {{POSITION}}, {{APPLICATION_TYPE}}, {{SUBJECT}}, {{MESSAGE}}, {{CTA_TEXT}}, {{CTA_URL}}",
+                "careers@webliix.com",
+                "Webliix Talent & Partner Desk"
         ));
         DEFAULT_TEMPLATES.put("client-direct-message", new TemplateMeta(
                 "MANUAL",
@@ -628,7 +644,8 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
             new NotificationRuleMeta("notify.payroll.generated", "Monthly Salary Slip", "HR & Operations", "Sent to employee when monthly payroll is processed", "payroll-generated"),
             new NotificationRuleMeta("notify.worklog.submitted", "Daily Employee Work Log", "HR & Operations", "When team members submit daily progress and hours", "system-notification"),
             new NotificationRuleMeta("notify.newsletter.welcome", "Newsletter Welcome", "Marketing & Growth", "Sent to subscriber upon joining mailing list", "newsletter-welcome"),
-            new NotificationRuleMeta("notify.career.application", "Job Application Receipt", "Careers & Hiring", "Automated confirmation sent to job applicant", "job-application-received"),
+            new NotificationRuleMeta("notify.career.application", "Career / Job Application Receipt", "Careers & Hiring", "Automated confirmation sent to career or internship applicant", "job-application-received"),
+            new NotificationRuleMeta("notify.partner.application", "Partner Program Application Receipt", "Careers & Hiring", "Automated confirmation sent to Strategic Growth & Referral Partner applicant", "partner-application-received"),
             new NotificationRuleMeta("notify.auth.otp", "Account Security & OTP Codes", "Authentication & Security", "Verification codes and password reset tokens", "forgot-password-otp")
     );
 
@@ -753,7 +770,17 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
         map.put("EXPIRATION_MINUTES", "5");
         map.put("RESET_URL", "https://login.webliix.com/login?email=client%40example.com&resetToken=sample_token");
         map.put("DESIGNATION", "Senior Full-Stack Engineer");
+        map.put("JOB_TITLE", "Senior Full-Stack Engineer");
+        map.put("POSITION", "Senior Full-Stack Engineer");
         map.put("DEPARTMENT", "Engineering & Architecture");
+        map.put("APPLICATION_TYPE", "Career Application");
+        map.put("EXPERIENCE", "2-4 Years");
+        map.put("LOCATION", "Remote (India)");
+        map.put("PORTFOLIO_URL", "https://github.com/webliix-candidate");
+        map.put("RESUME_LINK", "https://drive.google.com/file/d/sample-resume");
+        map.put("PAYOUT_METHOD", "Direct Bank Transfer / UPI");
+        map.put("PAYOUT_DETAILS", "aarav@oksbi");
+        map.put("CLIENT_LEAD", "SME e-commerce storefront & SEO retainer introduction");
         map.put("INVOICE_NUMBER", "INV-2026-0042");
         map.put("ISSUE_DATE", "2026-10-15");
         map.put("AMOUNT", "₹48,500.00");
